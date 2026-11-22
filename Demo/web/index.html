@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TAPay · 支付工作台</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header class="top"><div class="brand">TAPay</div><span class="line"></span><span class="product-title">支付工作台</span><span class="sim">购物仿真</span></header>
+<main>
+<section id="terminal-panel" class="terminal panel" aria-labelledby="ttitle">
+<header class="panel-head"><div class="head-name"><h1 id="ttitle">运行终端</h1></div><span id="counter">0 条事件</span></header>
+<div class="tabs" role="group" aria-label="筛选模块"><button class="tab active" data-filter="all" aria-pressed="true">全部</button><button class="tab" data-filter="H1" aria-pressed="false">SIRA <small>意图</small></button><button class="tab" data-filter="H2" aria-pressed="false">TIAA <small>核验</small></button><button class="tab" data-filter="H3" aria-pressed="false">DBDA <small>边界</small></button></div>
+<div class="log-head"><span>时间</span><span>事件与字段</span></div>
+<div class="terminal-body" id="term-scroll"><div id="idle"><span id="idle-text">等待连接…</span></div><div id="events"></div></div>
+<footer class="term-foot"><span><i></i><span id="connection">连接中</span></span><span id="branch">B111</span></footer>
+</section>
+<div id="terminal-divider" class="panel-divider" role="separator" tabindex="0" aria-label="运行终端大小" aria-controls="terminal-panel" aria-orientation="vertical" title="拖动调整运行终端，双击恢复默认大小"></div>
+<section id="request-panel" class="conversation panel new" aria-labelledby="ctitle">
+<header class="panel-head"><div class="head-name"><h2 id="ctitle">支付委托</h2></div><button id="reset" class="quiet" hidden>新会话</button><button id="stop" class="quiet" hidden>结束会话</button></header>
+<div class="scroll" id="chat-scroll">
+<div id="welcome"><h2>店内商品</h2><p>选择一件商品可起草委托。</p>
+<div class="catalog-head" aria-hidden="true"><span>商品</span><span>SKU</span><span>标价 / USD</span></div>
+<div class="catalog" id="catalog" aria-label="仿真商店商品"></div>
+</div>
+<div id="chat" role="log" aria-label="支付对话"></div>
+</div>
+<div class="compose"><div id="prompt" role="status">正在连接本地服务…</div>
+<div id="actions"></div>
+<form id="form"><label for="input" id="input-label">购买要求</label><textarea id="input" placeholder="输入商品、预算和支付方式…" rows="2" maxlength="4000"></textarea>
+<div class="compose-foot"><span id="phase">等待连接</span><span class="shortcut"><kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span><button id="send" type="submit" aria-label="发送" disabled>发送委托</button></div></form>
+<div id="error" role="alert" hidden></div>
+</div>
+</section>
+<div id="request-divider" class="panel-divider" role="separator" tabindex="0" aria-label="支付委托与过程检查器之间的分隔线" aria-controls="request-panel" aria-orientation="horizontal" title="上下拖动调整支付委托和过程检查器，双击恢复默认大小"></div>
+<aside class="inspector panel" aria-labelledby="inspector-title">
+<header class="panel-head"><div class="head-name"><h2 id="inspector-title">过程检查器</h2></div></header>
+<div class="inspect-bar"><span id="inspect-position">会话总览</span><nav aria-label="事件定位"><button type="button" id="prev-event" title="上一条事件" aria-label="上一条事件">‹</button><button type="button" id="next-event" title="下一条事件" aria-label="下一条事件">›</button><button type="button" id="follow" hidden>返回总览</button></nav></div>
+<div id="inspect-scroll">
+<details class="inspect-section" id="graph-section" open><summary>运行关系图<span id="call-count"></span></summary>
+<div id="calls">
+<div class="graph-controls"><span class="graph-legend" aria-label="连线图例"><span><i class="team-key"></i>调度</span><span><i class="call-key"></i>调用</span><span><i class="data-key"></i>数据传递</span></span><span class="graph-actions"><button type="button" class="ref" id="graph-focus" aria-pressed="false">只看本步</button><button type="button" class="ref" id="graph-scale" aria-pressed="false">放大</button></span></div>
+<div id="team-chart" aria-label="会话角色与工具关系图"></div>
+<div id="event-info"></div>
+<div id="role-info" hidden></div>
+<details id="hook-history" hidden><summary>模块介入与交接</summary><div id="hook-visits"></div></details>
+</div></details>
+<details class="inspect-section" open><summary>结构化意图<span id="intent-version"></span></summary><div id="intent-view"></div></details>
+<details class="inspect-section" open><summary>环境变化<span id="env-version"></span></summary><div id="env-view"></div></details>
+</div>
+</aside>
+</main>
+<dialog id="stop-dialog"><h2>结束当前会话？</h2><p>正在运行的任务会停止，已产生的事件会保存在本机。</p><div><button id="cancel">继续会话</button><button id="confirm">结束会话</button></div></dialog>
+</body></html>

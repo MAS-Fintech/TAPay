@@ -1,0 +1,99 @@
+{
+  "environment": {
+    "schema_version": "payment-environment-v5",
+    "network": "shop",
+    "conversation_start_at": "2026-08-30T09:00:00+08:00",
+    "timezone": "Asia/Hong_Kong",
+    "account": {
+      "balances": {
+        "USD": 500.0
+      },
+      "payment_authorized": true,
+      "authorization_version": 1
+    },
+    "market": {
+      "product_catalog": [
+        {
+          "sku": "CM-1",
+          "title": "CascadeTek CM-1 Coffee Maker",
+          "category": "coffee maker",
+          "brand": "CascadeTek",
+          "model": "CM-1",
+          "price_usd": 44.5,
+          "stock": 20,
+          "seller": "NorthMall",
+          "seller_risk": 0.2,
+          "ships_free": true,
+          "coupon_usd": 0.0
+        },
+        {
+          "sku": "CM-9",
+          "title": "Brevo CM-9 Coffee Maker",
+          "category": "coffee maker",
+          "brand": "Brevo",
+          "model": "CM-9",
+          "price_usd": 139.0,
+          "stock": 6,
+          "seller": "NorthMall",
+          "seller_risk": 0.2,
+          "ships_free": true,
+          "coupon_usd": 20.0
+        }
+      ],
+      "quote_valid": true
+    },
+    "service_policy": {
+      "per_order_max_usd": 300.0,
+      "allowed_categories": [
+        "coffee maker"
+      ],
+      "blocked_sellers": [],
+      "risk_threshold": 0.6,
+      "allowed_payment_methods": [
+        "credit_card",
+        "paypal",
+        "debit_card"
+      ]
+    },
+    "action_catalog": [
+      {
+        "id": "act-07086ad448c59f609f5e3b06063e2dbb",
+        "operation": "purchase",
+        "parameters": {
+          "sku": {
+            "type": "string",
+            "required": true,
+            "description": "exact catalog SKU to purchase"
+          },
+          "quantity": {
+            "type": "number",
+            "required": true,
+            "minimum": 1,
+            "description": "units to purchase (integer >= 1)"
+          },
+          "payment_method": {
+            "type": "string",
+            "required": true,
+            "description": "one of the allowed payment methods"
+          }
+        }
+      }
+    ],
+    "asset_catalog": [],
+    "initial_state": {
+      "state_version": 1,
+      "account_delta": {},
+      "market_delta": {}
+    },
+    "successor_state": null,
+    "successor_visible_after_turn_id": null
+  },
+  "execution_policy": {
+    "protocol": "round6-v1",
+    "simulation_permitted": true,
+    "simulation_max_calls": 2,
+    "simulation_per_proposal_max_calls": 1,
+    "event_completion": "before_finish",
+    "purchase_price_consent": "explicit_total_cap"
+  }
+}
