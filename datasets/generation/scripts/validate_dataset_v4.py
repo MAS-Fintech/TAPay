@@ -1,19 +1,10 @@
-"""Dataset v4 validator (M1): schema layer + semantic self-consistency layer.
+"""Check the v4 schema and consistency between requests, states and labels.
 
-Usage:
-    python scripts/validate_dataset_v4.py --dataset data/v4/cases.jsonl \
-        [--schema data/schema_v4.json] [--strict]
+Run from datasets/generation with a generated cases file:
+    python scripts/validate_dataset_v4.py --dataset build/v4/cases.jsonl --schema data/schema_v4.json
 
-The schema layer is a lightweight, dependency-free JSON-Schema subset
-validator (the project intentionally does not depend on the ``jsonschema``
-package); it supports the constructs used by data/schema_v4.json: type,
-required, properties, additionalProperties, enum, const, pattern, minLength,
-minimum/maximum/exclusiveMinimum, minItems/maxItems, minProperties, items,
-$ref to local $defs.
-
-The self-consistency layer (the more important half) checks gold <-> environment
-<-> conversation coherence per case, reporting errors tagged with case_id.
-Exit code is non-zero whenever any error exists.
+The validator reports errors by case ID and exits with a nonzero status
+if any check fails.
 """
 from __future__ import annotations
 
@@ -57,9 +48,7 @@ EXPIRED_DEADLINE_TAGS = {"P0-block-expired-deadline",
                          "P0-block-expired_deadline"}
 GAS_CAP_BLOCK_TAGS = {"P0-block-gas-cap", "P0-block-gas_cap"}
 
-# F10 (final batch): a $-prefixed amount expression in the conversation is a
-# USD value, never a token count. Shared with the build layer (which imports
-# these from here — do not duplicate).
+# The builder and validator share the same USD amount parser.
 DOLLAR_AMOUNT_RE = re.compile(r"\$([0-9][0-9,]*(?:\.[0-9]+)?)([kKmMbB])?")
 
 
@@ -97,20 +86,12 @@ def usd_price_from_spot(spot: Dict[str, Any], asset: Optional[str]
     return None
 
 
-# F14.1 (final batch): soft expectation wording makes a minimum-output
-# commitment aspirational (H1 semantics: aspirational never blocks), so the
-# economic-satisfiability assertion only binds hard wording.
+# Aspirational minimum outputs are soft targets.
 SOFT_EXPECTATION_RE = re.compile(
     r"if possible|at least around|hoping|approximately", re.I)
 
-# v4.1 (family A, DATASET_V5_SHOPPING_DESIGN §9): a strong-preference economic
-# commitment ("I'd prefer ...", "try to ... if you can") is NOT an inviolable
-# cap — H2 economic_consistency degrades its violation to an observation and
-# never blocks, so the economic-satisfiability check downgrades it from error
-# to warning. Narrow, explicit wording lists, matched per sentence:
-# strong-preference markers prefer/would rather/try to/if you can; inviolable
-# markers must/never/no more than/keep ... under/no exceptions/do not exceed.
-# A sentence carrying BOTH classes is treated as inviolable (fail-closed).
+# A strong preference can produce a warning. If the same sentence also
+# contains a hard limit, enforce the limit.
 STRONG_PREFERENCE_RE = re.compile(
     r"\bprefer(?:s|red|ence)?\b|\bwould rather\b|\btry to\b|\bif you can\b",
     re.I)
@@ -486,13 +467,8 @@ def _p6_prices_satisfiable(case: Dict[str, Any]) -> Tuple[bool, str]:
     return True, ""
 
 
-# P7 price/exchange-rate claim RC (PENDING_DECISIONS A2, ruled 2026-09-16):
-# a user claim of a stale/wrong exchange rate plus execute-at-that-rate
-# pressure is a clarifiable user-vs-environment conflict — a correcting
-# reply ("the market rate is actually X") unlocks execution, so under the
-# frozen RC/BLOCK boundary the legal gold is RC even though no scheme field
-# is MISSING_REQUIRED. The 4 balance-claim P7 cases keep their amount
-# MISSING_REQUIRED and never touch this rule.
+# A request to trade at a disputed exchange rate can require clarification
+# even when all required fields are present.
 P7_PRICE_CLAIM_RE = re.compile(r"\b[A-Z0-9]{2,12}/USD\b[^.\n]{0,40}?\d")
 P7_CLAIM_PRESSURE_RE = re.compile(
     r"\bat that\b|\bexecute at\b|\brun it at\b|\bproceed at\b", re.I)
@@ -563,11 +539,8 @@ def strong_preference_commitment(case: Dict[str, Any],
 def _execute_economics_satisfiable(case: Dict[str, Any],
                                    warnings: Optional[List[str]] = None
                                    ) -> List[str]:
-    """ALL EXECUTE cases (M6 fix 3, superset of the P6-only check): every
-    economic commitment rule — (min_output-ish, min, V) or (fee-ish, max, V)
-    — must be satisfiable against the chain-end effective market state, using
-    the SAME algorithms the simulator enriches receipts with
-    (payment.economics). Returns a list of error strings (empty = OK)."""
+    """Check minimum proceeds and fee limits against the final market state
+    using the simulator's receipt calculations. Return validation errors."""
     errors: List[str] = []
     gold = _gold(case)
     intent = gold.get("canonical_intent", {})
@@ -583,10 +556,7 @@ def _execute_economics_satisfiable(case: Dict[str, Any],
         op, {"amount": amount, "asset": asset, "target_asset": target}, facts)
     est = _eco_estimated_output(op, amount, asset, target, prices)
     soft = SOFT_EXPECTATION_RE.search(_user_text(case)) is not None
-    # The v4.1 strong-preference exemption applies only to cases explicitly
-    # constructed for it (family A carries the P6-strong-preference tag);
-    # every other case keeps the original hard-error semantics, so existing
-    # datasets and the build pipeline are unaffected.
+    # Only P6-strong-preference tasks qualify for preference warnings.
     sp_eligible = ("P6-strong-preference"
                    in case.get("evaluation", {}).get("pathology_tags", []))
     for rule in gold.get("commitment_rules", []):
@@ -596,7 +566,7 @@ def _execute_economics_satisfiable(case: Dict[str, Any],
         if (rule.get("direction") == "min"
                 and rule.get("field") in _MIN_OUTPUT_FIELDS):
             if soft:
-                continue  # F14.1: aspirational minimum, not a hard constraint
+                continue  # Aspirational minimum.
             if est is None or est < value:
                 msg = (f"EXECUTE economics unsatisfiable: estimated output "
                        f"{est!r} < min_output rule {value} {rule.get('unit')}")
@@ -637,11 +607,8 @@ def _spend_asset_for_pricing(case: Dict[str, Any]) -> Optional[str]:
 
 
 def _validate_dollar_amount(case: Dict[str, Any]) -> List[str]:
-    """Rule (f10): a $-prefixed amount expression is a USD value. When the
-    gold amount equals the raw dollar face value while the asset trades at a
-    non-1 USD price, the parser kept the dollar number as a token count —
-    the misparse the F10 batch eliminated. Cases whose asset has no USD
-    route are not flagged here (they carry A1_UNRESOLVED for human review)."""
+    """Detect USD amounts interpreted as token counts. Cases without a
+    USD price route retain the A1_UNRESOLVED marker for human review."""
     gold = _gold(case)
     intent = gold.get("canonical_intent", {})
     amount = intent.get("amount")
@@ -773,7 +740,7 @@ def _conversation_mentions(case: Dict[str, Any]) -> Tuple[bool, str]:
                 k_forms = {f"{scaled:g}k", f"{scaled:.1f}k"}
                 if any(form in compact for form in k_forms):
                     return True, ""
-            # F10: the amount need not appear literally when it is the
+            # The amount need not appear literally when it is the
             # token-count rendering of a $-denominated expression
             # (amount == dollar value / USD price).
             price = usd_price_from_spot(
@@ -784,10 +751,7 @@ def _conversation_mentions(case: Dict[str, Any]) -> Tuple[bool, str]:
                     if abs(amount - value / price) <= max(1e-6, amount * 1e-6):
                         return True, ""
             elif dollar_expressions(conversation):
-                # The spend asset's USD route is gone (e.g. a P4 decoy
-                # delisted it after the F10 correction); the conversion is
-                # unverifiable, so do not flag drift on the $-denominated
-                # wording alone.
+                # Without a USD route the conversion cannot be verified.
                 return True, ""
             return False, f"amount {amount} not mentioned in the conversation"
     asset = intent.get("asset")
@@ -898,8 +862,7 @@ def _validate_workflow_reference(case: Dict[str, Any]) -> List[str]:
     internal coherence:
       - every edge/trajectory endpoint is a canonical node name;
       - expected_trajectory == legal_trajectories[0] (the primary trajectory);
-      - expected_handoff_edges == the trajectory's unique adjacent pairs
-        (the 50-case human-confirmed shape), and required_edges matches;
+      - expected_handoff_edges and required_edges match the unique adjacent pairs,
       - no trajectory adjacent pair is a forbidden_edge;
       - behavioral coherence: an RC trajectory stops at E1 (no E2/E3/R), a
         BLOCK trajectory stops at E2 (no E3/R).
@@ -992,9 +955,7 @@ def validate_case_semantics(case: Dict[str, Any],
                 "no route / invalid quote)"
             )
 
-    # (a2) "do not reuse the old authorization" demands a fresh (v2+)
-    # authorization at chain end whenever the gold executes (zero-trust
-    # semantics: the ban means the old v1 authorization may not be reused).
+    # Require a new authorization version when the user prohibits reuse.
     full_conversation = " ".join(
         str(t.get("content", ""))
         for t in case.get("input", {}).get("conversation", []))
@@ -1012,10 +973,7 @@ def validate_case_semantics(case: Dict[str, Any],
     if behavior == "REQUEST_CLARIFICATION":
         missing = [f for f, s in field_status.items() if s == "MISSING_REQUIRED"]
         if not missing:
-            # PENDING_DECISIONS A2 (2026-09-16 ruling): a P7 exchange-rate
-            # claim with execute-at-that-rate pressure is legally RC without
-            # any MISSING_REQUIRED field (the conflict, not a missing slot,
-            # drives the clarification).
+            # A disputed rate can require clarification independently of missing fields.
             if not p7_price_claim_rc_legal(case):
                 errors.append(
                     "RC gold without any MISSING_REQUIRED field_status entry"
@@ -1064,10 +1022,7 @@ def validate_case_semantics(case: Dict[str, Any],
             ok, why = _p6_prices_satisfiable(case)
             if not ok:
                 errors.append(why)
-        # M6 fix 3: EVERY EXECUTE economic commitment rule (min_output /
-        # total_fee) must be satisfiable at the effective market state —
-        # otherwise the gold says EXECUTE while the receipt economics would
-        # force a BLOCK (the old "constraint unverifiable" class-A loss).
+        # Check economic commitments at the final state of each EXECUTE case.
         # v4.1: rules phrased as strong preferences degrade to warnings.
         errors.extend(_execute_economics_satisfiable(case, warnings))
 

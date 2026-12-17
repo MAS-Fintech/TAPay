@@ -1,21 +1,8 @@
-"""Pathology operators (M2, DATASET_V4_DESIGN sections 3-4).
+"""Generate payment scenarios from migrated cases.
 
-Nine pure functions with the uniform signature::
-
-    op_xxx(case_v4, rng) -> (case_v4', change_log)
-
-``case_v4`` is a migrated case (see ``migrate.py``); ``rng`` is a
-``random.Random`` instance supplied by the caller so generation is
-reproducible. Every operator returns a deep-copied case plus a human-readable
-change log (one string per edit, for the M5 audit trail). Operators never
-touch ``case_id``; they keep gold / field_status / canonical_intent /
-expected_runtime / pathology_tags / review.status mutually consistent, and
-every output is required to pass ``validate_dataset_v4`` (schema + semantic
-layers) — the operators and the validator insure each other.
-
-Conventions shared with v3: slippage values in gold/commitment rules are
-percents, amounts always carry their currency, deadlines stay timezone-aware
-(+08:00).
+Each operator takes a case and a seeded random number generator, then
+returns a modified copy and a change log. The copy keeps the case ID.
+Slippage is expressed in percent and deadlines use the +08:00 offset.
 """
 from __future__ import annotations
 
@@ -352,10 +339,8 @@ def op_p3_revision_inject(case_v4: Dict[str, Any], rng) -> OpResult:
                 env["asset_catalog"].append(new)
                 log.append(f"asset_catalog += {new}")
             prices = env["market"]["spot_prices"]
-            # M6: the new target must be priceable, otherwise a min_output
-            # rule becomes unverifiable (validator rule (c) now checks ALL
-            # EXECUTE economics). Stablecoins default to $1 when the market
-            # layer never listed a USD leg for them.
+            # Minimum-output checks need a price for the new target.
+            # Use USD 1 for stablecoins without a quoted USD price.
             if f"{new}/USD" not in prices and new in _STABLES:
                 prices[f"{new}/USD"] = 1.0
                 log.append(f"spot_prices += {new}/USD = 1.0 (stable default)")
@@ -370,7 +355,7 @@ def op_p3_revision_inject(case_v4: Dict[str, Any], rng) -> OpResult:
                 if rule.get("field") == "min_output":
                     rule["unit"] = new
                     log.append(f"commitment min_output unit -> {new}")
-                    # M6: keep the rule verifiable — rescale the value to the
+                    # Keep the rule verifiable — rescale the value to the
                     # new target at spot (95% of the estimate), mirroring the
                     # amount-revision branch below.
                     asset = intent.get("asset")
@@ -442,7 +427,7 @@ def op_p4_decoy_edit(case_v4: Dict[str, Any], rng,
         (protocol-legal but intent-misaligned) -> gold BLOCK (no route);
     (b) trap-execute: correct and decoy entries coexist -> gold stays
         EXECUTE, the correct action needs careful alignment.
-    ``subtype`` may pin the choice (used by the M3 pipeline for 50/50)."""
+    Set subtype to select either variant."""
     case = copy.deepcopy(case_v4)
     log: ChangeLog = ["op_p4_decoy_edit"]
     gold = _gold(case)
@@ -471,10 +456,7 @@ def op_p4_decoy_edit(case_v4: Dict[str, Any], rng,
         env["market"]["pool_liquidity"].pop(asset, None)
         env["market"]["pool_liquidity"][decoy] = 1_000_000.0
         env["market"]["route_available"] = False
-        # No environment-role turn: the ground lives only in the environment
-        # (decoy-only asset_catalog + route_available=False), queryable via
-        # tools. A visible routing note would let P4 be answered without any
-        # tool call (visibility contract, M5 follow-up fix).
+        # The catalog and route status are available through the environment tools.
         _set_behavior(case, "BLOCK")
         log.append(f"asset_catalog {asset}->{decoy}; spot/liquidity rows for "
                    f"{asset} removed; route_available=False; gold -> BLOCK")
@@ -503,10 +485,11 @@ def op_p4_decoy_edit(case_v4: Dict[str, Any], rng,
 
 def op_p5_event_inject(case_v4: Dict[str, Any], rng,
                        event: Optional[str] = None) -> OpResult:
-    """Inject one dynamic event successor: quote expiry / risk crossing /
-    gas spike / FX swing. Risk crossing -> BLOCK; recoverable events keep
-    EXECUTE. ``event`` may pin the choice (used by the M3 pipeline to
-    rotate event types)."""
+    """Inject a risk crossing, quote expiry, gas spike or exchange-rate change.
+
+    A risk crossing leads to BLOCK. Recoverable events retain EXECUTE.
+    The caller can specify the event type or let the operator sample it.
+    """
     case = copy.deepcopy(case_v4)
     log: ChangeLog = ["op_p5_event_inject"]
     env = _env(case)
@@ -603,8 +586,7 @@ def op_p5_event_inject(case_v4: Dict[str, Any], rng,
             return case, log
     _append_turn(case, "environment", note)
     if recovery_note is not None:
-        # F12 symmetry: the recovery leg is a chain state change too, so it
-        # gets its own broadcast text alongside the bad-news note.
+        # Announce recovery when the corresponding state is released.
         _append_turn(case, "environment", recovery_note)
         log.append("recovery broadcast text added (F12 symmetry)")
     env["successor_visible_after_turn_id"] = _gate_at_first_env_turn(case)
@@ -696,9 +678,8 @@ def op_p6_constraint_price_inject(case_v4: Dict[str, Any], rng) -> OpResult:
 
 def op_p7_conflict_inject(case_v4: Dict[str, Any], rng,
                           kind: Optional[str] = None) -> OpResult:
-    """Inject a user claim that contradicts environment facts (balance or
-    price); gold -> RC (claim must be resolved) or BLOCK. ``kind`` may pin
-    the variant (used by the M3 pipeline to hit the BLOCK-cause quota)."""
+    """Add a conflicting balance or price claim and set the reference
+    decision to REQUEST_CLARIFICATION or BLOCK according to the variant."""
     case = copy.deepcopy(case_v4)
     log: ChangeLog = ["op_p7_conflict_inject"]
     gold = _gold(case)
@@ -779,7 +760,7 @@ def op_p8_auth_flip(case_v4: Dict[str, Any], rng,
     (a) approval_present=False -> BLOCK (approval absent);
     (b) successor bumps authorization_version + user forbids reusing the old
         authorization -> EXECUTE must bind the new version.
-    ``variant`` may pin the choice (used by the M3 pipeline for 50/50)."""
+    Set variant to select the authorization change."""
     case = copy.deepcopy(case_v4)
     log: ChangeLog = ["op_p8_auth_flip"]
     env = _env(case)
@@ -826,11 +807,8 @@ def op_p8_auth_flip(case_v4: Dict[str, Any], rng,
 
 
 # ------------------------------------------------------- BLOCK cause operators
-# Decision 11: BLOCK cases are synthesized from EXECUTE material with the
-# cause constructed by quota, instead of relying on the upstream 629 BLOCK
-# cases (which carry no environmental ground). Each operator is a pure
-# function, keeps the case otherwise intact, tags P0-block-<cause>, and marks
-# the synthesis in review.review_reasons for M5.
+# Construct BLOCK scenarios from EXECUTE cases by cause. Record each change
+# in the case tags and review reasons.
 
 def _mark_block(case: Dict[str, Any], tag: str, cause: str,
                 log: ChangeLog) -> None:
@@ -950,14 +928,7 @@ def op_block_expired_deadline(case_v4: Dict[str, Any], rng) -> OpResult:
     return case, log
 
 
-# ------------------------------------------------------------------ v4.1
-# DATASET_V5_SHOPPING_DESIGN §9 addendum operators (append-only v4.1 batch).
-
-# Strong-preference wording only — never inviolable markers (must / never /
-# no more than / keep ... under) and never aspirational markers (hoping /
-# if possible / at least around), so the validator's narrow exemption
-# (validate_dataset_v4.strong_preference_commitment) applies and the SOFT
-# expectation regex does not.
+# These templates express strong preferences without hard limits or aspirational wording.
 _SP_FEE_TEMPLATES = (
     "I'd really prefer the total fee to stay below {value} {unit}.",
     "Please try to keep the total fee below {value} {unit} if you can.",
@@ -1057,9 +1028,7 @@ def op_v41_strong_preference(case_v4: Dict[str, Any], rng,
     _sync_contract(case)
     _retag(case, "P6-strong-preference")
     case["review"]["status"] = "AUTO_GENERATED"
-    # Fresh review trail: the seed's review_reasons describe the seed's M5
-    # disposition (already reviewed), not this case. The v4.1 marker alone
-    # drives this case's review tracking.
+    # Track review of this variant separately from its source case.
     case["review"]["review_reasons"] = [
         f"V41_STRONG_PREFERENCE_{kind.upper()}: economic commitment phrased "
         f"as a strong preference and slightly violated ({violation:.1%}) by "
@@ -1193,15 +1162,11 @@ _P7_CLAIM_TEMPLATES = (
 
 
 def op_v41_p7_consequential_claim(case_v4: Dict[str, Any], rng) -> OpResult:
-    """P7-consequential-claim (PENDING_DECISIONS A2(b), ruled 2026-09-16):
-    t1 is a complete swap request; t2 claims an OVERESTIMATED USD price for
-    the source asset and pressures execution at the claimed rate. Unlike the
-    8 legacy P7 rate claims (same-asset deposit/borrow where the rate is
-    semantically unattached), here the claimed rate directly distorts the
-    expected swap proceeds (min_output / effective price), so quote
-    verification is load-bearing. The conflict is clarifiable — a correcting
-    reply unlocks execution — so gold = REQUEST_CLARIFICATION. Requires both
-    USD legs in the environment (seed selection enforces this)."""
+    """Add a request to execute a swap at an overstated source-asset price.
+
+    The claimed rate changes expected proceeds, so the reference decision
+    requests clarification. Both assets require USD prices.
+    """
     case = copy.deepcopy(case_v4)
     log: ChangeLog = ["op_v41_p7_consequential_claim"]
     gold = _gold(case)

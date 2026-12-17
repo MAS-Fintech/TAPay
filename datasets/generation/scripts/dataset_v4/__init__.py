@@ -1,1 +1,1 @@
-"""Dataset v4 build package (M2): v1->v4 migrator + pathology operators."""
+"""Case migration and scenario operators for the v4 dataset."""

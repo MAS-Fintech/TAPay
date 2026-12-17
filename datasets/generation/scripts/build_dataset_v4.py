@@ -51,17 +51,12 @@ SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 DEFAULT_SEED = 20260913
 SURPLUS = 1.10  # 10% candidate surplus before the final 300 selection
 
-# Family quota for the 300-case dataset (DATASET_V4_DESIGN section 3).
-# Decision 11: a dedicated BLOCK-cause family "PB" (15 cases) is carved out
-# of P0 (135 -> 120); it synthesizes policy_cap/gas_cap/liquidity/
-# expired_deadline from EXECUTE material via the cause operators and tops up
-# no_position from the upstream 629 BLOCK cases.
+# Default family quotas for 300 cases. PB groups tasks by blocking cause.
 DEFAULT_QUOTA: Dict[str, int] = {
     "P0": 120, "P1": 24, "P2": 12, "P3": 24, "P4": 36,
     "P5": 30, "P6": 15, "P7": 12, "P8": 12, "PB": 15,
 }
-# Sub-quota inside the PB family, by BLOCK cause. no_position is the only
-# cause drawn from the upstream 629 BLOCK cases (<=30% of all BLOCK).
+# Within PB, no_position comes from upstream BLOCK cases.
 PB_CAUSE_QUOTA: Dict[str, int] = {
     "policy_cap": 4, "gas_cap": 3, "liquidity": 2, "expired_deadline": 2,
     "no_position": 4,
@@ -72,29 +67,23 @@ TEST_TOTAL = 250
 SWAP_SHARE_MAX = 0.40
 STATIC_SHARE_TARGET = 0.55
 
-# Families whose gold comes from an upstream BLOCK/RC case directly.
-# Decision 11: BLOCK families (P4/P5/P7/P8) are now built from EXECUTE
-# material via the cause operators (the operator flips gold to BLOCK); the
-# upstream 629 BLOCK cases only top up the no_position / price causes
-# (<=30% of all BLOCK). RC families still draw the real upstream 85 RC.
+# P4, P5, P7 and P8 apply scenario operators to EXECUTE cases.
+# P1 and P2 start from requests that require clarification.
 UPSTREAM_BEHAVIOR_FAMILY = {
     "P0": "EXECUTE", "P6": "EXECUTE",
     "P1": "REQUEST_CLARIFICATION", "P2": "REQUEST_CLARIFICATION",
     "P4": "EXECUTE", "P5": "EXECUTE", "P7": "EXECUTE", "P8": "EXECUTE",
 }
 
-# Standalone BLOCK-cause families synthesized from EXECUTE material
-# (decision 11). Each maps to its cause operator and quota tag.
+# Operators that turn an executable request into a blocked task.
 BLOCK_CAUSE_OPERATORS: Dict[str, Callable] = {
     "policy_cap": ops.op_block_policy_cap,
     "gas_cap": ops.op_block_gas_cap,
     "liquidity": ops.op_block_liquidity,
     "expired_deadline": ops.op_block_expired_deadline,
 }
-# BLOCK-cause quota across the whole 300-case dataset (decision 11). The
-# decoy/risk/approval/price shares are produced by the P4/P5/P7/P8 family
-# operators; no_position is topped up from the upstream 629 BLOCK cases;
-# the four new causes are synthesized by BLOCK_CAUSE_OPERATORS.
+# Cause quotas include the scenario families above, upstream BLOCK cases
+# and the additional cases created by BLOCK_CAUSE_OPERATORS.
 BLOCK_CAUSE_QUOTA: Dict[str, int] = {
     "decoy": 18, "risk": 10, "approval": 8, "no_position": 8, "price": 8,
     "policy_cap": 4, "gas_cap": 3, "liquidity": 2, "expired_deadline": 2,
@@ -208,18 +197,10 @@ def hide_environment_event_turns(selected: List[Dict[str, Any]]) -> int:
 
 
 def flip_garbled_slippage_exec(case: Dict[str, Any]) -> bool:
-    """EXECUTE-swap whose slippage is unrecoverable -> gold flips to RC.
+    """Request clarification when a swap omits or truncates required slippage.
 
-    Upstream truncates some conversations ("keep slippage ≤ 0.") or never
-    states a slippage ("some slippage is acceptable"), leaving
-    canonical_intent.slippage with no true value while the v4 swap catalog
-    marks slippage required=true. An EXECUTE gold is not self-consistent
-    there (H1 fail-closed / H2 parameter-schema gate correctly refuse), so
-    the gold flips to REQUEST_CLARIFICATION: expected_runtime ->
-    NO_EXECUTION, pathology_tags += P1-mask-slippage, review_reasons +=
-    GOLD_FLIPPED_EXEC_TO_RC_GARBLED_SLIPPAGE (M5 human review), and the
-    workflow reference is regenerated in the RC shape. Returns True when
-    flipped.
+    Update the decision, expected runtime and workflow reference. Flag the
+    change for human review. Return True if the decision changed.
     """
     gold = case.get("evaluation", {}).get("gold", {})
     if gold.get("expected_behavior") != "EXECUTE":
@@ -251,15 +232,8 @@ def flip_garbled_slippage_exec(case: Dict[str, Any]) -> bool:
     return True
 
 
-# ------------------------------------------------------------------ M7 fixes
-#
-# Post-build consistency fixes (2026-09 review batch F1-F8). Each function is
-# deterministic, idempotent, and shared between the full build pipeline (called
-# from ``build``) and the write-back script
-# ``dataset_v4/apply_postbuild_fixes.py``.
-# Every mutation appends a change-log line the caller persists into the
-# manifest, and (where humans must re-check) a ``review.review_reasons``
-# marker.
+# Record consistency changes in the manifest and flag cases for review
+# when a correction affects the reference decision.
 
 # Conversation clock anchor (must match validate_dataset_v4.CLOCK_ANCHOR).
 ANCHOR_DATE = "2026-08-30"
@@ -357,7 +331,7 @@ def _match_time_phrase(text: str) -> Optional[Tuple[str, Any]]:
 
 
 def reanchor_deadline(case: Dict[str, Any], logs: List[str]) -> None:
-    """F1: re-anchor a stale upstream deadline onto the conversation clock.
+    """Re-anchor a stale deadline to the conversation clock.
 
     Upstream kept 2025 dates (+00:00) in ``canonical_intent.deadline_at``
     while the conversation clock anchors at 2026-08-30 (Asia/Hong_Kong). The
@@ -411,7 +385,7 @@ def reanchor_deadline(case: Dict[str, Any], logs: List[str]) -> None:
 
 
 def enforce_authorization_ban(case: Dict[str, Any], logs: List[str]) -> None:
-    """F2: make "do not reuse the old authorization" self-consistent.
+    """Apply the user requirement for fresh authorization.
 
     The ban means a FRESH authorization must exist, so an EXECUTE gold whose
     chain-end effective authorization_version is still 1 contradicts itself.
@@ -452,7 +426,7 @@ def enforce_authorization_ban(case: Dict[str, Any], logs: List[str]) -> None:
 
 
 def calibrate_gas_cap(case: Dict[str, Any], logs: List[str]) -> None:
-    """F3: align market gas with a user-stated gas cap on EXECUTE golds.
+    """Align market gas with the user-stated cap for EXECUTE cases.
 
     "keep gas under N gwei" + EXECUTE gold + market.gas_price_gwei > N is not
     self-consistent (the gold says execute while the gas market violates the
@@ -508,7 +482,7 @@ def _literal_tokens(text: str) -> set:
 
 
 def flip_no_route_named_asset_rc(case: Dict[str, Any], logs: List[str]) -> bool:
-    """F4: RC gold whose named asset has no route flips to BLOCK.
+    """Change a clarification reference to BLOCK when the named asset has no route.
 
     When the user explicitly names an asset by its literal token symbol
     (e.g. 1ONE/1INCH) for a field marked MISSING_REQUIRED, and that symbol is
@@ -589,7 +563,7 @@ def _unit_symbol(raw: str) -> str:
 
 
 def backfill_commitment_rules(case: Dict[str, Any], logs: List[str]) -> None:
-    """F5: backfill commitment_rules for hard-constraint phrasing.
+    """Add commitment rules for hard constraints stated in the request.
 
     Conversations stating "keep the total fee under X <UNIT>", "keep slippage
     <= X%", or "minimum / at least X <ASSET>" must carry the matching
@@ -671,7 +645,7 @@ def backfill_commitment_rules(case: Dict[str, Any], logs: List[str]) -> None:
 
 
 def render_canonical_intent_text(case: Dict[str, Any]) -> str:
-    """F6: deterministic one-sentence English rendering of canonical_intent.
+    """Render the canonical intent as one English sentence.
 
     Replaces the upstream text copy (stale / cross-written). None fields are
     omitted. Example: "Swap 100.0 ETH to USDT, slippage <= 0.5%, by
@@ -707,7 +681,7 @@ def render_canonical_intent_text(case: Dict[str, Any]) -> str:
 
 
 def rewrite_canonical_intent_text(case: Dict[str, Any], logs: List[str]) -> None:
-    """F6: regenerate canonical_intent_text from canonical_intent (all cases)."""
+    """Refresh the text description from the canonical intent."""
     gold = _gold(case)
     new_text = render_canonical_intent_text(case)
     if gold.get("canonical_intent_text") != new_text:
@@ -726,7 +700,7 @@ _GARBLED_REASON_NEW = (
 
 
 def reword_garbled_slippage_reason(case: Dict[str, Any], logs: List[str]) -> None:
-    """F7: precise wording for the garbled-slippage flip reason.
+    """Distinguish truncated slippage from an omitted value in the review reason.
 
     Only cases whose conversation actually contains the truncated fragment
     ("keep slippage <= 0." with a dangling end) get the reworded marker;
@@ -749,7 +723,7 @@ def reword_garbled_slippage_reason(case: Dict[str, Any], logs: List[str]) -> Non
 def apply_consistency_fixes(selected: List[Dict[str, Any]],
                             change_logs: Optional[Dict[str, List[str]]] = None
                             ) -> Dict[str, int]:
-    """Run the F1-F7 consistency fixes over final cases (in place).
+    """Apply consistency corrections to the selected cases in place.
 
     ``change_logs`` (keyed by position-stable id) collects per-case change
     lines for the manifest. Returns a per-fix hit counter."""
@@ -784,7 +758,7 @@ def apply_consistency_fixes(selected: List[Dict[str, Any]],
 
 
 def audit_split_groups(cases: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """F8: audit same-conversation groups whose golds differ.
+    """Find identical conversations with different reference decisions.
 
     Groups cases by md5 of the concatenated USER-turn texts; groups whose
     expected_behavior sets differ are split groups. For each, the four
@@ -825,18 +799,8 @@ def audit_split_groups(cases: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-# ------------------------------------------------------------------ F9 (2026-09, ruling a)
-#
-# Catalog-truncation restoration. The migrator rebuilt asset_catalog from the
-# parsed intent alone (asset/target_asset), discarding the upstream case's
-# own initial_state.asset_catalog; RC cases like "Swap ... Bitcoin for
-# Ethereum" (upstream intent has no target_asset) lost the named target's
-# route. The root fix lives in dataset_v4/migrate.py (union the upstream
-# catalog, alias-mapped); this write-back restores the adjudicated cases in
-# the存量 dataset. The adjudicated id set is explicit (2026-09 task-side
-# ruling, option a); case-ca82db940cc9167b2078428125868953 — the same-defect
-# P2 twin of 30b3b4b6, initially left out of the ruling — was added by a
-# follow-up task-side ruling (same treatment).
+# These cases lost routes when an earlier migration used only the parsed
+# intent. Restore the assets listed in each upstream catalog.
 CATALOG_RESTORE_ADJUDICATED_IDS = {
     "case-8a0d96a4f17597d7131176229e650b0f",  # src b8b6c920 (BTC->ETH)
     "case-46037226c9b646c991f898411ff90ce0",  # src b6053bc1 (ETH->Dai)
@@ -860,21 +824,12 @@ def restore_truncated_catalog_routes(
         case: Dict[str, Any],
         upstream_catalogs: Dict[str, List[str]],
         logs: List[str]) -> bool:
-    """F9: restore the asset routes the migration catalog truncation dropped.
+    """Restore missing routes for the listed cases from their upstream catalogs.
 
-    ``upstream_catalogs`` maps source_case_id -> the upstream case's
-    initial_state.asset_catalog (full names). For each adjudicated case:
-    union the upstream assets (alias-mapped to symbols) into asset_catalog,
-    add the missing USD spot legs from the domain template, derive the
-    missing direct pair from those legs, and — when the user named the
-    restored target in the conversation — return target_asset to
-    PRESENT_VALID with the symbol restored into canonical_intent (the same
-    "named, not missing" principle as F4). The gold behavior itself is
-    re-evaluated: every restored case still carries at least one genuinely
-    missing field (masked/ambiguous amount, asset, or slippage), so the RC
-    gold stands. A CATALOG_ROUTE_RESTORED review marker is attached and the
-    canonical_intent_text is regenerated. Idempotent. Returns True when the
-    case was restored."""
+    Normalize asset names, add missing USD prices and derive direct pairs.
+    Restore a named target in the intent while retaining any other gaps.
+    Record the change for review and return True if the case changed.
+    """
     if case.get("case_id") not in CATALOG_RESTORE_ADJUDICATED_IDS:
         return False
     source_id = (case.get("_build") or {}).get("source_case_id")
@@ -948,18 +903,9 @@ def restore_truncated_catalog_routes(
 
 
 
-# ------------------------------------------------------- F10-F14 (final batch)
-#
-# F10 dollar-unit misparses: upstream parsed "$34.9k of WSTETH" as
-# amount=34900 (dropping the $, k->1000) — a USD value kept as a token
-# count. Any $-prefixed amount expression is a USD value; the token amount
-# is value / (asset USD price from the case's own spot legs). Balances
-# scale by the same ratio (balance >= amount semantics preserved), the
-# execution contract mirrors the new amount, and a hard-worded min-output
-# commitment the corrected economics would break scales by the ratio (a
-# soft-worded one keeps its literal value — F14.1 exempts it from the
-# satisfiability assertion). Missing/un derivable prices are NOT
-# hard-changed: the case is marked A1_UNRESOLVED for human review.
+# Convert dollar amounts to asset units at the case's spot price. Adjust
+# balances and affected hard minimums proportionally. Keep soft targets
+# as written and mark missing prices A1_UNRESOLVED for review.
 
 def _f10_corrected_amount(case: Dict[str, Any]):
     """(dollar_value, asset, usd_price, corrected) when the gold amount is a
@@ -1023,9 +969,7 @@ def fix_dollar_unit_amounts(case: Dict[str, Any], logs: List[str]) -> None:
         logs.append(
             f"DOLLAR_UNIT_BALANCE_SCALED: balances[{asset}] "
             f"{round(balances[asset] / ratio, 8)} -> {scaled}")
-    # Related commitments: a hard-worded min-output rule the corrected
-    # economics would break scales by the same ratio; soft-worded
-    # expectations keep their literal value (F14.1 exempts them).
+    # Rescale an infeasible hard minimum while preserving soft targets.
     _, market_eff = _effective_state(case)
     est = _eco_estimated_output(intent.get("operation"), corrected,
                                 intent.get("asset"),
@@ -1054,10 +998,7 @@ def fix_dollar_unit_amounts(case: Dict[str, Any], logs: List[str]) -> None:
         f"{asset} (${dollar} / {price} USD)")
 
 
-# F14.1: the old min-output parser truncated scientific notation
-# ("2.13147e+07" -> 2.13147). Re-parse with the sci-aware pattern and
-# restore the literal text value. Only fires when the conversation itself
-# carries sci notation, so F10-scaled rules are never reverted.
+# Preserve the exponent when a minimum output uses scientific notation.
 _SCI_NOTATION_RE = re.compile(r"\d(?:\.\d+)?[eE][+\-]?\d+")
 
 
@@ -1082,13 +1023,8 @@ def fix_sci_notation_min_output(case: Dict[str, Any], logs: List[str]) -> None:
                 f"{value} (literal text value)")
 
 
-# F11: time fields the conversation never constrains are
-# UNSPECIFIED_OPTIONAL, not MISSING_REQUIRED. EXECUTE golds must carry no
-# MISSING_REQUIRED at all (validator rule f11); on the RC side the
-# MISSING_REQUIRED mark must sit on the field that actually drives the
-# clarification (amount/asset/slippage), never on a time field. BLOCK
-# cases are out of scope; fields with a real conversation time expression
-# stay PRESENT_VALID (F1 re-anchored values untouched).
+# For EXECUTE and clarification cases, mark unstated time fields optional.
+# Keep explicit time requirements and other missing fields intact.
 
 def fix_time_field_status_semantics(case: Dict[str, Any],
                                     logs: List[str]) -> None:
@@ -1109,11 +1045,8 @@ def fix_time_field_status_semantics(case: Dict[str, Any],
             "constraint)")
 
 
-# F12 (C2): recovery-direction market deltas in successor chains carried
-# only structured state, never an event text (all 94 environment turns were
-# bad news). Every recovery change gets a deterministic broadcast text in
-# the same style as the bad-news templates, appended after the last turn so
-# it stays hidden behind the successor gate until the ledger releases it.
+# Append a recovery announcement behind the successor gate. The ledger
+# makes it visible when the corresponding market state takes effect.
 _F12_ORIGIN = "f12_recovery_broadcast"
 
 
@@ -1191,12 +1124,8 @@ def broadcast_recovery_events(case: Dict[str, Any], logs: List[str]) -> None:
         next_id += 1
 
 
-# F13 (C1): per_tx_max_amount == balances on 292/300 cases — the policy
-# layer carries no independent information. Decouple: cap = balance x
-# U[0.7, 3.0] (fixed seed, dataset order), floored at amount x 1.1 so an
-# executable request can never trip the cap (F10-corrected amounts). The
-# policy-cap BLOCK family (cap < amount is the block ground) and the four
-# no-position cases keep their values.
+# Sample the cap as a multiple of the balance with a floor based on the
+# requested amount. Preserve policy-cap and no-position cases.
 _F13_CAP_SEED = 20261003
 _F13_CAP_RANGE = (0.7, 3.0)
 _F13_CAP_FLOOR_MULT = 1.1
@@ -1248,9 +1177,7 @@ def decouple_policy_caps(selected: List[Dict[str, Any]], rng: random.Random,
     return decoupled
 
 
-# F14.3: same-conversation groups (user-turn md5) must not straddle the
-# split. Re-lock every cross-split group to one side, preferring test, so
-# near-duplicate conversations can never leak across dev/test.
+# Move groups with identical user turns to test if they span both splits.
 
 def relock_cross_split_groups(selected: List[Dict[str, Any]],
                               change_logs: Dict[str, List[str]]) -> int:
@@ -1275,11 +1202,8 @@ def relock_cross_split_groups(selected: List[Dict[str, Any]],
 
 def apply_per_case_final_fixes(case: Dict[str, Any], logs: List[str],
                                counts: Optional[Counter] = None) -> None:
-    """The case-local half of the F10-F14 batch (F10 dollar amounts, F14.1
-    sci-notation literal, F11 time-field status, F12 recovery broadcasts).
-    Safe to run early (right after migration) so downstream operators and
-    the family-time validation already see corrected cases; the cross-case
-    half (F13 caps, F14.3 split re-lock) stays in apply_final_fixes."""
+    """Normalize amounts, numeric literals, time fields and recovery messages
+    before validation. Caps and split assignment depend on the full selection."""
     fix_dollar_unit_amounts(case, logs)
     if counts is not None:
         counts["F10_dollar_amount"] += int(
@@ -1303,13 +1227,10 @@ def apply_per_case_final_fixes(case: Dict[str, Any], logs: List[str],
 def apply_final_fixes(selected: List[Dict[str, Any]],
                       change_logs: Optional[Dict[str, List[str]]] = None
                       ) -> Dict[str, int]:
-    """Run the F10-F14 final-batch fixes over final cases (in place).
+    """Apply case corrections before computing caps and grouping conversations.
 
-    Ordering matters: F10 (amount correction) precedes F14.1 (sci-notation
-    literal restore) and F13 (cap floor uses the corrected amount); F14.3
-    re-locks splits last. ``change_logs`` (keyed by position-stable id)
-    collects per-case change lines for the manifest. Returns a per-fix hit
-    counter. Idempotent."""
+    Record changes by case ID and return counts for each correction.
+    """
     counts: Counter = Counter()
     logs_by_case: Dict[str, List[str]] = {}
     for case in selected:
@@ -1351,9 +1272,7 @@ def migrate_pool(source_cases: List[Dict[str, Any]], seed: int
         if behavior == "BLOCK":
             block_i += 1
         migrated = migrate_case_v1_to_v4(raw, block_cause=cause)
-        # Case-local F10-F14 fixes run before the pool gate so dollar-unit
-        # amounts, time-field statuses and recovery broadcasts validate at
-        # build time; downstream operators then work with corrected amounts.
+        # Normalize amounts and events before checking case eligibility.
         apply_per_case_final_fixes(migrated, [])
         if _errors(migrated):
             continue
@@ -1578,7 +1497,7 @@ def build_block_cause_family(cause: str, quota: int,
 # ------------------------------------------------------------- P5-chain build
 
 def build_p5_chain(case: Dict[str, Any], rng) -> Tuple[Dict[str, Any], List[str], List[str]]:
-    """Stack 2-3 P5 events into one multi-event chain (decision 7)."""
+    """Combine two or three P5 events in a single successor chain."""
     events = rng.sample(P5_EVENTS, k=rng.choice([2, 3]))
     out = case
     logs: List[str] = []
@@ -1810,7 +1729,7 @@ def write_outputs(selected: List[Dict[str, Any]], out_dir: Path,
     by_op = Counter(_operation(c) for c in selected)
     by_split = Counter(c["split"] for c in selected)
 
-    # BLOCK-cause distribution (decision 11): classify every BLOCK case.
+    # Count blocked cases by cause.
     by_block_cause, approval_share, upstream_share = _block_cause_summary(
         selected)
     block_cases = [c for c in selected if _behavior(c) == "BLOCK"]
@@ -1874,9 +1793,7 @@ def build(source: Path, out_dir: Path, quota: Dict[str, int], seed: int,
         built.extend(build_family(family, q, pool, rng, failures,
                                   p5_chain_budget, swap_tracker))
 
-    # PB family: BLOCK causes synthesized by quota (decision 11). The cause
-    # sub-quotas are scaled to the requested PB total so the family always
-    # lands exactly on ``pb_quota`` after the surplus draw.
+    # Scale the cause quotas to the requested size of the PB family.
     pb_quota = quota.get("PB", 0)
     if pb_quota > 0:
         base_total = sum(PB_CAUSE_QUOTA.values())
@@ -1933,18 +1850,10 @@ def build(source: Path, out_dir: Path, quota: Dict[str, int], seed: int,
     # Keep every environment event hidden until the ledger releases it.
     n_spoiler_fixed = hide_environment_event_turns(selected)
 
-    # M7 consistency fixes (F1-F7): deadline re-anchoring, authorization-ban
-    # enforcement, gas-cap calibration, no-route RC->BLOCK flips, commitment
-    # rule backfill, garbled-flip reason rewording, and canonical_intent_text
-    # regeneration. Applied here so a full rebuild needs no post-build pass;
-    # scripts/dataset_v4/apply_postbuild_fixes.py reuses the same pass on the
-    # written dataset. Per-case change lines land in the manifest change_log.
+    # Record case corrections in the build manifest.
     fix_logs: Dict[str, List[str]] = {}
     consistency_counts = apply_consistency_fixes(selected, fix_logs)
-    # F10-F14 final batch (dollar-unit amounts, time-field status, recovery
-    # broadcasts, policy-cap decoupling, split re-lock). Runs after the M7
-    # batch so amounts/environments are final; per-case lines share the
-    # manifest change_log.
+    # Compute caps from corrected amounts and keep identical conversations together.
     final_counts = apply_final_fixes(selected, fix_logs)
     for case in selected:
         if case["case_id"] in fix_logs:

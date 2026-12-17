@@ -1,34 +1,11 @@
-"""v1 -> v4 base migrator (M2, DATASET_V4_DESIGN section 2).
+"""Convert upstream payment cases to the v4 schema.
 
-``migrate_case_v1_to_v4(case_v1, split="dev")`` rewrites one upstream
-``dataset_v2_test`` case (payment-environment-v2, flat ``facts`` blob) into the
-v4 layered shape:
+Separate account, market and policy facts, normalize asset names, and
+represent state changes as deltas. The conversation clock starts on
+2026-08-30 in Asia/Hong_Kong. Slippage is expressed in percent.
 
-- environment facts are split into account / market / service_policy layers
-  with zero field overlap; simulation scaffolding fields (remaining_time_s,
-  remaining_budget, plan_valid, max_amount, max_slippage, balance) are dropped;
-- the clock is anchored at 2026-08-30 (Asia/Hong_Kong, decision 8);
-- ``lending`` operations are merged into borrow/repay/deposit/withdraw by
-  re-reading the verb in the visible conversation (decision 6);
-- the market layer gains spot_prices / fx_rates / gas_price_gwei /
-  risk_threshold=0.6 / pool_liquidity; every synthesized value is recorded in
-  ``review.review_reasons`` with its source (derived vs domain-template
-  default);
-- action_catalog / asset_catalog are lifted from initial_state to the
-  environment top level; initial_state/successor_state become delta states
-  (state_version + account_delta + market_delta);
-- gold gains field_status (7 fields) and commitment_rules (min-output and
-  slippage commitments harvested from the conversation);
-- review.status is reset to AUTO_GENERATED; split is assigned by M3 (the
-  parameter exists only so tests can pin it).
-
-Known upstream finding handled here: all 629 v1 BLOCK cases carry no
-environmental blocker in their facts (balance covers the amount, risk 0.1,
-quote/route valid). 57 of them are swaps whose conversation states a minimum
-output; for those the migrator derives spot prices that make the minimum
-unsatisfiable (ground: "min output unsatisfiable at spot"). The rest get
-approval_present flipped to False (ground: "approval absent") and are flagged
-BLOCK_GROUND_SYNTHESIZED_APPROVAL for mandatory human review.
+The migrator records derived values and synthetic BLOCK conditions in
+review.review_reasons and marks migrated cases as AUTO_GENERATED.
 """
 from __future__ import annotations
 
@@ -171,15 +148,7 @@ def _normalize_asset(intent: Dict[str, Any], conv_text: str,
 def _normalize_target_asset(intent: Dict[str, Any], conv_text: str,
                             upstream_catalog: List[str],
                             reasons: List[str]) -> None:
-    """Fill a missing target_asset from a full-name mention when the named
-    asset is routable (present in the upstream case's own asset_catalog).
-
-    F9 root-fix companion (2026-09, ruling a): upstream RC cases like
-    "Swap ... Bitcoin for Ethereum" name the target in the conversation but
-    the parser never placed it into the intent. Once the catalog union keeps
-    that asset's route, the named target is not a missing field (the same
-    "named, not missing" principle as the F4 batch), so a rebuild must
-    produce the same PRESENT_VALID target the存量 write-back restored."""
+    """Restore a named target asset when the upstream catalog supports it."""
     if intent.get("target_asset"):
         return
     asset = intent.get("asset")
@@ -337,12 +306,8 @@ def migrate_case_v1_to_v4(case_v1: Dict[str, Any],
                           ) -> Dict[str, Any]:
     """Migrate one upstream v1/v2 case to schema v4. Pure function.
 
-    ``block_cause`` (BLOCK cases only) picks the synthesized environmental
-    ground when none is derivable: one of ``approval_absent`` /
-    ``no_position`` / ``price_unsatisfiable`` / ``risk_event``. Derivable
-    grounds (min-output price for swaps, no-position for borrow/withdraw)
-    always win over the requested cause. M3 round-robins this parameter to
-    distribute the cause across the 629 upstream BLOCK cases.
+    For BLOCK cases, derive the cause from the task where possible. Otherwise
+    use the requested block_cause when it applies to the operation.
     """
     case = copy.deepcopy(case_v1)
     reasons: List[str] = []
@@ -356,7 +321,7 @@ def migrate_case_v1_to_v4(case_v1: Dict[str, Any],
     conv_text = " ".join(
         t.get("content", "") for t in case["input"]["conversation"])
 
-    # -- operation merge (decision 6) ------------------------------------
+    # Resolve generic lending requests using the verb in the conversation.
     operation = _merge_operation(intent_old, conv_text, reasons)
     intent: Dict[str, Any] = {"operation": operation}
     for field in ("amount", "asset", "target_asset", "slippage",
@@ -404,12 +369,8 @@ def migrate_case_v1_to_v4(case_v1: Dict[str, Any],
     approval = facts.get("approval_present", True)
 
     # -- BLOCK ground assignment (decision: distribute the cause) ----------
-    # Upstream's 629 BLOCK cases carry no environmental blocker. Grounds are
-    # assigned by preference: derivable causes first (min-output price for
-    # swaps, no-position for borrow/withdraw), the rest use the caller's
-    # round-robin pick across approval_absent / no_position /
-    # price_unsatisfiable / risk_event. Every synthesized ground is tagged
-    # BLOCK_GROUND_* for mandatory M5 review.
+    # Prefer a cause supported by the request. Mark synthesized conditions
+    # with BLOCK_GROUND_* for human review.
     cause = None
     if behavior == "BLOCK":
         if isinstance(min_output, (int, float)) and operation == "swap":
@@ -483,14 +444,8 @@ def migrate_case_v1_to_v4(case_v1: Dict[str, Any],
     if not asset_catalog:
         asset_catalog = ["ETH"]
 
-    # F9 root fix (2026-09, ruling a): the catalog was rebuilt from the
-    # parsed intent alone, so assets the user named but the parser never
-    # placed into the intent (e.g. RC cases "Swap ... Bitcoin for Ethereum"
-    # whose upstream intent lacks target_asset) lost their route even though
-    # the upstream case's own initial_state.asset_catalog listed them
-    # (BITCOIN/ETHEREUM/DAI...). Union the upstream catalog — full names
-    # alias-mapped to symbols — and give every restored asset its USD spot
-    # leg so the route is whole again.
+    # Restore assets named in the upstream catalog, including targets the
+    # intent parser missed. Add USD prices and direct trading pairs.
     seen_defaulted: set = set()
     for name in init_old.get("asset_catalog", []) or []:
         symbol = _ASSET_ALIASES.get(str(name).lower(), str(name).upper())

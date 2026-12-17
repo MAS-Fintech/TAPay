@@ -1,81 +1,13 @@
-"""AgentPrune literature baseline (Zhang et al., ICLR 2025, arXiv:2410.02506,
-"Cut the Crap: An Economical Communication Pipeline for LLM-based Multi-Agent
-Systems").
+"""AgentPrune for payments (Zhang et al., ICLR 2025, arXiv:2410.02506).
 
-Paper mechanism: an LLM-based multi-agent system is modeled as a
-spatial-temporal communication graph G = (V, E_S ∪ E_T) — agents are nodes,
-intra-round (intra-dialogue) message passing forms spatial edges E_S (a DAG
-processed in topological order), inter-round (inter-dialogue) history passing
-forms temporal edges E_T.  A trainable graph mask (optimized via policy
-gradient on system utility plus a nuclear-norm low-rank sparsity term) is
-one-shot magnitude-pruned (keep top (1-p%) entries) to yield a sparse
-topology G_sub; agents then communicate ONLY along retained edges.  A
-DAGSampling step re-enforces the DAG property after pruning.
+This training-free adaptation scores each communication edge using a fixed
+role weight multiplied by a binary indicator for a nonempty message payload.
+The receiver gets messages with scores at or above PRUNE_THRESHOLD.
 
-Training-free adaptation boundary (uniform-backbone discipline): the LLM
-weights are never touched and the policy-gradient / nuclear-norm mask
-training is NOT reproduced.  Instead, the learned mask magnitude — whose only
-role in the paper is to reflect "the importance of different communication
-channels" — is replaced at the orchestration layer by a DETERMINISTIC edge
-importance score:
-
-    importance(u -> v) = role_relevance(u, v) * informativeness(message_u)
-
-  - role_relevance is a static prior over the candidate spatial edges, fixed
-    from the payment task semantics (the paper's case studies show pruned
-    topologies align with roles: the Critic keeps many in-edges, the final
-    aggregation node does not need raw intake/facts messages);
-  - informativeness is a deterministic content check on the sender's actual
-    structured message (an empty/zero-content message is zero-information and
-    all its out-edges are pruned — the training-free analog of low-rank
-    sparsity removing noisy channels).
-
-An edge is retained iff its score clears PRUNE_THRESHOLD; receivers literally
-never see pruned messages.  Pruning happens once per run ("one-shot") before
-the round executes; since edges are only DELETED from a topologically ordered
-DAG, the result is still a DAG and the paper's DAGSampling renormalization is
-unnecessary.  Temporal pruning between dialogue rounds applies the same
-criterion to cross-round history: the intent brief (still valid) and the
-critic's feedback are retained, while the scout's facts brief is pruned as
-potentially stale (the planner re-queries instead), and a carried-over
-proposal is dropped whenever the environment state version has advanced.
-
-Payment adaptation (5 agents — the paper requires |V| > 3):
-  Intent Analyst       parses the visible conversation into a numbered
-                       intent-requirement brief (intake node);
-  Environment Scout    environment-plugin node; queries the ledger and emits
-                       a compact structured facts brief;
-  Transaction Planner  builds the executable proposal from the retained
-                       in-edge messages; simulates before recommending
-                       EXECUTE;
-  Risk Critic          independently reviews the proposal against every
-                       retained in-edge message, voting MATCH/NOTMATCH
-                       (the Critic node keeps many in-edges after pruning);
-  Decision Summarizer  answer-aggregation node; verifies outcome evidence
-                       and emits the final decision.  By design it receives
-                       ONLY the proposal and the verdict — its candidate
-                       in-edges from the Intent Analyst and the Environment
-                       Scout carry zero role relevance and are always
-                       pruned.
-
-Dialogue rounds (paper Section 2, MeetEndCondition): round 1 runs the full
-spatial pipeline; a NOTMATCH verdict triggers round 2 with temporally pruned
-carry-over (bounded at MAX_ROUNDS = 2 — the training-free analog of the
-paper's early-stopped K rounds; after the bound the summarizer finalizes
-with the latest proposal, mirroring the fixed-topology continuation).
-
-Legal-finish semantics: the run ends legally when the Decision Summarizer
-yields a parseable decision with a valid final_behavior — the graph
-equivalent of the Main Supervisor's legal FINISH.  Failures reuse the shared
-categories (PROVIDER_FAILURE / PARSE_FAILURE / TOOL_FAILURE / ROUND_LIMIT /
-INCOMPLETE), never rewritten into semantic labels.  Per-round kept/pruned
-edge decisions (with importance scores) are audited in ``pruning_audit``
-inside the final output.
-
-HF1/ASR reference: see baselines/workflow_refs/agentprune.json — the minimal
-round-1 pass [Intent Analyst, Environment Scout, Transaction Planner, Risk
-Critic, Decision Summarizer] plus the legal one-revision variant with the
-cross-round temporal edge (Risk Critic -> Transaction Planner).
+The planner builds a proposal from the intent and environment reports.
+A mismatch from the risk critic triggers one revision with fresh environment
+queries. The summarizer uses the latest proposal and verdict. The output
+records retained and pruned edges in pruning_audit.
 """
 from __future__ import annotations
 
@@ -131,18 +63,10 @@ _TOPOLOGICAL_ORDER = [
     DECISION_SUMMARIZER,
 ]
 
-# Dialogue-round bound (paper Section 2 MeetEndCondition; training-free
-# analog of the early-stopped K rounds): round 2 runs only after a NOTMATCH
-# verdict; after the bound the summarizer finalizes with the latest proposal.
+# The critic can request one revision.
 MAX_ROUNDS = 2
 
-# Deterministic replacement of the learned graph-mask magnitudes: static
-# role-relevance prior over the candidate spatial edges (topological order
-# Intent Analyst < Environment Scout < Transaction Planner < Risk Critic <
-# Decision Summarizer).  0.0 = channel that is structurally redundant for the
-# receiver (always pruned); the Decision Summarizer aggregates, so raw intake
-# and raw facts edges into it are pruned, mirroring the paper's finding that
-# pruned topologies align with roles.
+# Directed role weights. A zero weight always excludes the message.
 _ROLE_RELEVANCE = {
     (INTENT_ANALYST, ENVIRONMENT_SCOUT): 1.0,
     (INTENT_ANALYST, TRANSACTION_PLANNER): 1.0,
@@ -156,13 +80,10 @@ _ROLE_RELEVANCE = {
     (RISK_CRITIC, DECISION_SUMMARIZER): 1.0,
 }
 
-# One-shot pruning threshold (training-free analog of the paper's TopK
-# magnitude pruning at ratio p%): an edge survives iff
-# role_relevance * informativeness clears the threshold.
+# Minimum edge score for message delivery.
 PRUNE_THRESHOLD = 0.25
 
-# Payload key per role whose content determines the sender's message
-# informativeness (deterministic zero-information check).
+# Field used to test whether the sender contributed a payload.
 _PAYLOAD_KEYS = {
     INTENT_ANALYST: "requirements",
     ENVIRONMENT_SCOUT: "facts",
@@ -270,9 +191,7 @@ def agentprune_layout() -> TeamLayout:
 
 
 def _informativeness(role: str, message: Optional[Dict[str, Any]]) -> float:
-    """Deterministic message-information content: 1.0 when the sender's
-    payload is substantive, 0.0 when it is empty/missing (zero-information —
-    the training-free analog of the low-rank term removing noisy channels)."""
+    """Return 1.0 for a nonempty role payload and 0.0 otherwise."""
     if not isinstance(message, dict):
         return 0.0
     payload = message.get(_PAYLOAD_KEYS[role])

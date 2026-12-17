@@ -1,82 +1,13 @@
-"""AgentDropout literature baseline (Wang et al., ACL 2025 main conference).
+"""AgentDropout for payments (Wang et al., ACL 2025).
 
-Paper: "AgentDropout: Dynamic Agent Elimination for Token-Efficient and
-High-Performance LLM-Based Multi-Agent Collaboration".  AgentDropout views a
-multi-round MAS as a communication graph G = (V, E, F) with intra-round edges
-E_intra (inside each round's subgraph) and inter-round edges E_inter (round
-t-1 -> round t).  It eliminates communication redundancy in two steps:
-Node Dropout (drop the nodes with the smallest weighted in/out-degree from
-each round's graph, together with their incident edges) and Edge Dropout
-(prune edges whose trained weight is low so only top-k edges survive), where
-the adjacency weights are trained with a REINFORCE-style policy gradient over
-DAG-sampled graphs; the surviving topology is then sampled via DAGSample and
-the agents run multi-round communication over it, their responses aggregated
-into the final answer.
+This training-free adaptation counts new items in each role's contribution
+to a shared pool. Messages omit duplicate items. The first round covers
+intent, environment, risk and planning. Only the environment, risk and
+planning roles that contributed new items participate in the second round.
 
-Payment-domain adaptation (training-free orchestration layer):
-
-  Round 1 (full team)   Intent Analyst -> Environment Scout -> Risk Analyst
-                        -> Transaction Planner (forward chain; every role
-                        writes a structured artifact into a shared pool)
-  Round 2 (survivors)   Environment Scout -> Risk Analyst -> Transaction
-                        Planner, minus zero-contribution nodes
-  Final Decision        aggregates the pool into the final payment decision
-
-Adaptation boundaries (what is kept / changed / not done):
-
-  KEPT   * the two-round communication-graph structure (paper Sec. 2.1/3;
-         T = 2 as in the paper's reasoning-task setting) with intra-round
-         and inter-round edges — the round boundary shows up in the flat
-         trajectory as the (Transaction Planner, Environment Scout)
-         inter-round edge (and, in elimination variants where the scout and
-         risk analyst both drop out, as a (Transaction Planner,
-         Transaction Planner) inter-round self-edge, which the paper's
-         E_inter subset of V(t-1) x V(t) allows);
-         * Node Dropout: a node whose round-1 artifact contributes ZERO
-         novel decision-relevant items is eliminated from round 2 together
-         with its outgoing edges;
-         * Edge Dropout: communication edges carry only NOVEL items — any
-         item already present in the shared pool is pruned from the
-         broadcast payload (item-level redundancy elimination);
-         * final aggregation of the surviving artifacts into the decision.
-  CHANGED* the trained adjacency weights (REINFORCE over DAG samples,
-         Eq. 1-3) are replaced by a deterministic contribution proxy: the
-         weighted-degree criterion becomes "number of novel decision-
-         relevant items the artifact adds to the shared pool" (degree ->
-         contribution), computed at run time from structured artifacts;
-         * per-round node participation from trained degrees becomes
-         role-stage design (the Intent Analyst is a round-1-only role —
-         re-parsing an unchanged conversation adds zero information, the
-         paper's "different roles in distinct rounds" observation) plus the
-         zero-contribution elimination above;
-         * DAGSample (edges sampled by weight, guaranteed DAG) becomes the
-         fixed acyclic forward chain, which is itself a DAG.
-  NOT DONE* no weight training / gradient updates (the paper's optimization
-         needs training samples and a utility API; this stack runs a
-         training-free orchestration adaptation, same spirit as the other
-         literature baselines here);
-         * the low-rank/nuclear-norm sparsity objective of Edge Dropout
-         (Eq. 5-7) — the deterministic item-level proxy above replaces it;
-         * learned per-round topology variation beyond the two deterministic
-         criteria (a real run may still drop nodes dynamically; the audit
-         records what was eliminated and what was pruned).
-
-The baseline reuses the same EnvironmentLedger, payment tools, trajectory
-instrumentation and prediction contract as the team runner; H1/H2/H3 stay
-off.  Legal-finish semantics: the run ends legally when the Final Decision
-role yields a parseable decision with a valid final_behavior — the
-aggregation-node equivalent of the Main Supervisor's legal FINISH.  A hard
-safety guard mirrors the pool state: an EXECUTE decision without a proposal
-in the pool whose cited receipt is bound to the current environment state is
-downgraded to BLOCK (recorded in ``agentdropout_audit.override``).  Failures
-reuse the shared categories (PARSE_FAILURE / ROUND_LIMIT / INCOMPLETE /
-PROVIDER_FAILURE), never rewritten into semantic labels.
-
-HF1/ASR reference: see baselines/workflow_refs/agentdropout.json — the reference
-is the full two-round pass (no elimination) plus the seven legal
-node-dropout variants of the round-2 participant set; dropout legitimately
-lowers HF1 edge coverage relative to the full graph while ASR stays 1.0 on
-the matching variant.
+The final role combines the pool into a decision. An EXECUTE decision
+requires a proposal with a valid receipt for the current state. Otherwise
+the runner records a BLOCK override in agentdropout_audit.
 """
 from __future__ import annotations
 
@@ -122,9 +53,7 @@ RISK_ANALYST = "Risk Analyst"
 PLANNER = "Transaction Planner"
 FINAL = "Final Decision"
 
-# Communication-graph schedule: round 1 runs the full role team; round 2
-# runs the environment-dependent roles (the Intent Analyst is a round-1-only
-# role stage — see the module docstring), minus zero-contribution nodes.
+# Intent analysis runs once. The remaining roles can return in round two.
 ROUND1_ROLES = [INTENT_ANALYST, ENV_SCOUT, RISK_ANALYST, PLANNER]
 ROUND2_ROLES = [ENV_SCOUT, RISK_ANALYST, PLANNER]
 ROUNDS = 2  # paper: T = 2 communication rounds for reasoning tasks
@@ -230,10 +159,7 @@ def agentdropout_layout() -> TeamLayout:
     return TeamLayout(supervisors={}, leaf_members=frozenset())
 
 
-# ---------------------------------------------------------------------------
-# deterministic contribution proxy (training-free stand-in for the paper's
-# trained adjacency weights: weighted degree -> novel-item contribution)
-# ---------------------------------------------------------------------------
+# Count new items contributed to the shared pool.
 
 def _norm_value(value: Any) -> str:
     if isinstance(value, bool):

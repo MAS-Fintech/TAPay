@@ -1,83 +1,13 @@
-"""HMASP literature baseline (Chua, Huang & Wang).
+"""HMASP for payments (Chua, Huang and Wang).
 
-Paper: "A Novel Hierarchical Multi-Agent System for Payments Using LLMs"
-(HMASP).  Venue: not stated in the PDF (no proceedings/journal information;
-LNCS-style preprint layout), so the venue is recorded as unknown.  HMASP is a
-four-level hierarchical multi-agent architecture for end-to-end agentic
-payments:
+The Conversational Payment Agent handles irrelevant requests directly and
+passes payment requests to the supervisor. The supervisor delegates to the
+routing agent, which queries the environment, simulates proposals and can
+request clarification. The process summary agent returns the outcome through
+the supervisor to the conversational agent for the final response.
 
-  Level 1  Conversational Payment Agent (CPA)  - central entry point; handles
-           all external requests, coordinates Supervisors via structured
-           handoffs, generates the final reply, and can reject irrelevant
-           requests outright (paper Task 4).
-  Level 2  Supervisor agent  - decision-maker/orchestrator of a domain
-           (payments); delegates to the Routing agent of a task-specific
-           workflow and reports the Process summary outcome back to the CPA.
-  Level 3  Routing agent (R)  - final decision layer on whether to trigger
-           the task-specific workflow (whose function modules run as an
-           isolated subgraph) or to reject/route the request to a Process
-           summary agent for handling.
-  Level 4  Process summary agent (P)  - compiles the structured outcome
-           summary of the workflow (key information + success/failure),
-           propagated upward through the Supervisor to the CPA; can also
-           generate rejection responses on behalf of Routing agents.
-
-Cross-cutting patterns: structured handoff protocols (each hop carries a
-schema-constrained payload), role-based decoupled message states (each agent
-sees only its own role-relevant messages), and shared state variables for
-determinism (critical information is retrieved from state, never re-generated
-by an LLM).
-
-Payment-domain adaptation (offline single-request v4 simulation; the paper's
-multi-workflow card/payment split collapses to the one payment-processing
-workflow the dataset exercises):
-
-  CPA entry        reads the visible conversation, decides relevance, hands
-                   the request to the Payments Supervisor with a structured
-                   handoff payload.  An irrelevant request (never the case in
-                   the v4 dataset) is rejected by the CPA alone — the paper's
-                   Task 4 legal path.
-  Payments         delegates to the Routing agent of the payment-processing
-  Supervisor       workflow (downstream), then reports the Process summary
-                   outcome back to the CPA (upstream) — the paper's
-                   "propagated upward through Supervisor agents and CPA".
-  Payment Routing  final decision gate + workflow trigger.  The workflow's
-  Agent            function modules are adapted as the environment_query /
-                   simulate_transaction tools (the isolated subgraph analog):
-                   the Routing agent drains any successor event chain,
-                   simulates BEFORE recommending EXECUTE, and emits a
-                   structured WorkflowOutcome payload.  The paper's
-                   human-in-the-loop interrupt for missing user input cannot
-                   fire in an offline single-shot run; it collapses to the
-                   Routing agent's strict clarification decision, which the
-                   Process summary agent turns into the clarification
-                   response (the paper lets P generate rejection responses on
-                   behalf of Routing agents).
-  Process Summary  compiles the structured outcome summary consumed by the
-  Agent            Supervisor report and the CPA's final response — the
-                   intermediate-artifact-consumed checkpoint.
-  CPA final        delivers the final response = the final payment decision.
-  response
-
-Determinism (paper §3.3 "State Variables for Determinism"): the receipt cited
-by the final EXECUTE decision is verified in code against the ledger state
-(status SIMULATED_EXECUTED, bound to the CURRENT state_version, matching
-action_id and parameters); an EXECUTE without a valid bound receipt is
-downgraded to BLOCK.  Critical evidence is thus read from state variables,
-not trusted from LLM-generated text.
-
-It reuses the same EnvironmentLedger, payment tools, trajectory
-instrumentation and prediction contract as the team runner; H1/H2/H3 stay
-off.  Legal-finish semantics: the run ends legally when the CPA's final
-response yields a parseable decision with a valid final_behavior (or when the
-CPA legally rejects an irrelevant request without any handoff) — the
-hierarchical equivalent of the Main Supervisor's legal FINISH.  Failures
-reuse the shared categories (PROVIDER_FAILURE / PARSE_FAILURE / TOOL_FAILURE /
-ROUND_LIMIT / INCOMPLETE), never rewritten into semantic labels.
-
-HF1/ASR reference: see baselines/workflow_refs/hmasp.json — the full hierarchical
-round trip [CPA, Supervisor, Routing, Process Summary, Supervisor, CPA] plus
-the CPA-only rejection trajectory for irrelevant inputs.
+An EXECUTE decision requires a successful receipt matching the current
+state, action and parameters. A failed receipt check results in BLOCK.
 """
 from __future__ import annotations
 

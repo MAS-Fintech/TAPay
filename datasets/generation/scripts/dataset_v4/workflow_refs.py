@@ -1,14 +1,9 @@
-"""Programmatic workflow_reference.B000 generation (M4, decision 4).
+"""Build B000 reference workflows by decision type and event sequence.
 
-``generate_workflow_reference(case_v4) -> dict`` builds the B000 reference
-from the case category (expected_behavior x static/dynamic x revision/event
-chain), aligned with the 50-case human-confirmed references in
-``data/cases.jsonl``.
+The templates follow the workflow patterns in the original 50 reference
+cases. The role abbreviations below match model/payment/prompts.py.
 
-Induced generation rules (from the 50-case references, one distinct shape
-per category):
-
-- canonical nodes (src/payment/prompts.py): Payment Main Supervisor (M),
+- Payment Main Supervisor (M),
   Payment Action Generator (G), Payment Evaluation Supervisor (S),
   Request/Intent Consistency Evaluator (E1), Environment/Feasibility
   Evaluator (E2), Transaction/Outcome Evaluator (E3), Payment Revisor (R).
@@ -27,15 +22,8 @@ per category):
   field; the route returns to M without E2/E3/Revisor. Same shape for
   static and dynamic.
 
-forbidden_edges: the 50-case references leave it empty; we keep it empty
-(the topology already excludes illegal hops such as G->FINISH or
-Evaluator->execute, which simply never appear in any legal trajectory).
-reference_status is AUTO_GENERATED (M5 spot-checks upgrade it to
-HUMAN_CONFIRMED).
-
-The dict carries both ``legal_trajectories`` (list of trajectories, the
-shape the scorer and the mock replay consume) and ``expected_trajectory``
-(the primary trajectory, kept for the schema-v4 required key).
+Each generated workflow starts with reference_status AUTO_GENERATED.
+The first entry in legal_trajectories is the expected_trajectory.
 """
 from __future__ import annotations
 

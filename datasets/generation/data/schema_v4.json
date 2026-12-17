@@ -1,7 +1,7 @@
 {
   "$id": "payment-case-schema-v4",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Payment case schema v4 (DATASET_V4_DESIGN §2)",
+  "title": "Payment case schema v4",
   "notes": {
     "model_visible": "input.conversation only",
     "reference_only": ["evaluation", "review"],
