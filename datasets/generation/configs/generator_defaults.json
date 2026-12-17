@@ -1,0 +1,18 @@
+{
+  "description": "Default parameters for DeFi scenario construction.",
+  "seed": 20260913,
+  "risk_score_default": 0.1,
+  "risk_threshold_default": 0.6,
+  "initial_risk_block_offset": 0.1,
+  "risk_cross_offset": 0.05,
+  "eligible_chain_recovery_offset": -0.4,
+  "decimal_places": 4,
+  "event_options": [
+    "quote_expired",
+    "risk_cross",
+    "gas_spike",
+    "fx_swing"
+  ],
+  "risk_score_sampling": "The event type can be random. Each risk value follows a fixed rule.",
+  "source": "Original migrate.py, operators.py, build_dataset_v4.py and build_manifest.json"
+}

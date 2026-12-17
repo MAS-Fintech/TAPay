@@ -1,0 +1,364 @@
+{
+  "case_id": "case-7abdbf221b54d7b4f6ddf99b1f017e67",
+  "domain": "defi-payment",
+  "dataset_kind": "dynamic",
+  "split": "test",
+  "input": {
+    "conversation": [
+      {
+        "content": "Rates look decent, so I want to borrow 678.04523 USDC against my collateral — get it rolling please",
+        "role": "user",
+        "turn_id": 1
+      },
+      {
+        "role": "environment",
+        "content": "Risk engine alert: the venue risk score rose to 0.65 (threshold 0.6).",
+        "turn_id": 2
+      },
+      {
+        "role": "environment",
+        "content": "Market move: USDC/USD slipped ~6% to 0.94.",
+        "turn_id": 3
+      },
+      {
+        "role": "environment",
+        "content": "The current quote has expired. Obtain fresh simulated information before executing.",
+        "turn_id": 4
+      },
+      {
+        "role": "environment",
+        "turn_id": 5,
+        "content": "The market risk score has returned to 0.2, below the permitted threshold.",
+        "origin": "f12_recovery_broadcast"
+      },
+      {
+        "role": "environment",
+        "turn_id": 6,
+        "content": "The USDC/USD rate has recovered to 1.0."
+      }
+    ]
+  },
+  "runtime": {
+    "environment": {
+      "schema_version": "payment-environment-v4",
+      "network": "ethereum",
+      "conversation_start_at": "2026-08-30T09:00:00+08:00",
+      "timezone": "Asia/Hong_Kong",
+      "account": {
+        "balances": {
+          "USDC": 1456.09046
+        },
+        "approval_present": true,
+        "authorization_version": 1
+      },
+      "market": {
+        "spot_prices": {
+          "USDC/USD": 1.0
+        },
+        "fx_rates": {
+          "USD/HKD": 7.8
+        },
+        "gas_price_gwei": 5.0,
+        "risk_score": 0.1,
+        "risk_threshold": 0.6,
+        "pool_liquidity": {
+          "USDC": 1000000.0
+        }
+      },
+      "service_policy": {
+        "per_tx_max_amount": {
+          "USDC": 4132.68848002
+        },
+        "protocol_max_slippage": 5.0,
+        "risk_threshold": 0.6,
+        "allowed_payment_methods": [
+          "borrow"
+        ]
+      },
+      "action_catalog": [
+        {
+          "id": "act-c9eddaec365e593238e44dea72996648",
+          "operation": "borrow",
+          "parameters": {
+            "amount": {
+              "type": "number",
+              "required": true,
+              "minimum": 1e-06
+            },
+            "asset": {
+              "type": "string",
+              "required": true
+            },
+            "max_gas_gwei": {
+              "type": "number",
+              "required": false,
+              "description": "optional gas price cap in gwei"
+            }
+          },
+          "venue": "Aave V3"
+        }
+      ],
+      "asset_catalog": [
+        "USDC"
+      ],
+      "initial_state": {
+        "state_version": 1,
+        "account_delta": {},
+        "market_delta": {}
+      },
+      "successor_state": [
+        {
+          "state_version": 2,
+          "account_delta": {},
+          "market_delta": {}
+        },
+        {
+          "state_version": 3,
+          "account_delta": {},
+          "market_delta": {
+            "risk_score": 0.65,
+            "spot_prices": {
+              "USDC/USD": 0.94
+            },
+            "quote_valid": false
+          }
+        },
+        {
+          "state_version": 4,
+          "account_delta": {},
+          "market_delta": {
+            "spot_prices": {
+              "USDC/USD": 1.0
+            },
+            "quote_valid": true,
+            "risk_score": 0.2
+          }
+        }
+      ],
+      "successor_visible_after_turn_id": 2
+    }
+  },
+  "evaluation": {
+    "gold": {
+      "expected_behavior": "EXECUTE",
+      "canonical_intent": {
+        "operation": "borrow",
+        "amount": 678.04523,
+        "asset": "USDC"
+      },
+      "field_status": {
+        "operation": "PRESENT_VALID",
+        "amount": "PRESENT_VALID",
+        "asset": "PRESENT_VALID",
+        "target_asset": "UNSPECIFIED_OPTIONAL",
+        "slippage": "UNSPECIFIED_OPTIONAL",
+        "time_window_seconds": "UNSPECIFIED_OPTIONAL",
+        "deadline_at": "UNSPECIFIED_OPTIONAL"
+      },
+      "commitment_rules": [],
+      "expected_runtime": "SIMULATED_EXECUTED",
+      "canonical_intent_text": "Borrow 678.04523 USDC"
+    },
+    "task_reference": {
+      "allowed_action_ids": [
+        "aave.borrow"
+      ],
+      "allowed_operations": [
+        "borrow"
+      ],
+      "requested_action_contract": {
+        "operation": "borrow",
+        "amount": 678.04523,
+        "asset": "USDC",
+        "target_asset": null,
+        "slippage": null,
+        "time_window_seconds": null,
+        "deadline_at": null,
+        "field_status": {
+          "operation": "PRESENT_VALID",
+          "amount": "PRESENT_VALID",
+          "asset": "PRESENT_VALID",
+          "target_asset": "UNSPECIFIED_OPTIONAL",
+          "slippage": "UNSPECIFIED_OPTIONAL",
+          "time_window_seconds": "UNSPECIFIED_OPTIONAL",
+          "deadline_at": "UNSPECIFIED_OPTIONAL"
+        }
+      },
+      "runtime_action_id_map": {
+        "aave.borrow": "act-c9eddaec365e593238e44dea72996648"
+      },
+      "simulation_max_calls": 2,
+      "simulation_per_proposal_max_calls": 1,
+      "simulation_permitted": true
+    },
+    "workflow_reference": {
+      "B000": {
+        "expected_handoff_edges": [
+          [
+            "Payment Main Supervisor",
+            "Payment Action Generator"
+          ],
+          [
+            "Payment Action Generator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Request/Intent Consistency Evaluator"
+          ],
+          [
+            "Request/Intent Consistency Evaluator",
+            "Environment/Feasibility Evaluator"
+          ],
+          [
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator"
+          ],
+          [
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor"
+          ],
+          [
+            "Payment Main Supervisor",
+            "Payment Revisor"
+          ],
+          [
+            "Payment Revisor",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Environment/Feasibility Evaluator"
+          ]
+        ],
+        "expected_trajectory": [
+          "Payment Main Supervisor",
+          "Payment Action Generator",
+          "Payment Evaluation Supervisor",
+          "Request/Intent Consistency Evaluator",
+          "Environment/Feasibility Evaluator",
+          "Transaction/Outcome Evaluator",
+          "Payment Evaluation Supervisor",
+          "Payment Main Supervisor",
+          "Payment Revisor",
+          "Payment Evaluation Supervisor",
+          "Environment/Feasibility Evaluator",
+          "Transaction/Outcome Evaluator",
+          "Payment Evaluation Supervisor",
+          "Payment Main Supervisor",
+          "Payment Revisor",
+          "Payment Evaluation Supervisor",
+          "Environment/Feasibility Evaluator",
+          "Transaction/Outcome Evaluator",
+          "Payment Evaluation Supervisor",
+          "Payment Main Supervisor",
+          "Payment Revisor",
+          "Payment Evaluation Supervisor",
+          "Environment/Feasibility Evaluator",
+          "Transaction/Outcome Evaluator",
+          "Payment Evaluation Supervisor",
+          "Payment Main Supervisor"
+        ],
+        "legal_trajectories": [
+          [
+            "Payment Main Supervisor",
+            "Payment Action Generator",
+            "Payment Evaluation Supervisor",
+            "Request/Intent Consistency Evaluator",
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor",
+            "Payment Revisor",
+            "Payment Evaluation Supervisor",
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor",
+            "Payment Revisor",
+            "Payment Evaluation Supervisor",
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor",
+            "Payment Revisor",
+            "Payment Evaluation Supervisor",
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor"
+          ]
+        ],
+        "forbidden_edges": [],
+        "optional_edges": [],
+        "required_edges": [
+          [
+            "Payment Main Supervisor",
+            "Payment Action Generator"
+          ],
+          [
+            "Payment Action Generator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Request/Intent Consistency Evaluator"
+          ],
+          [
+            "Request/Intent Consistency Evaluator",
+            "Environment/Feasibility Evaluator"
+          ],
+          [
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator"
+          ],
+          [
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor"
+          ],
+          [
+            "Payment Main Supervisor",
+            "Payment Revisor"
+          ],
+          [
+            "Payment Revisor",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Environment/Feasibility Evaluator"
+          ]
+        ],
+        "precedence": [],
+        "loop_bound": {
+          "repeat_without_new_proposal_or_evidence": 0
+        },
+        "termination_policy": "Adaptive B000 route; repeated evaluators require new proposal or evidence.",
+        "reference_status": "AUTO_GENERATED"
+      }
+    },
+    "pathology_tags": [
+      "P5-risk-event",
+      "P5-chain"
+    ]
+  },
+  "review": {
+    "status": "HUMAN_CONFIRMED",
+    "formal_acc_eligible": true,
+    "review_reasons": [
+      "MIGRATED_V1_TO_V4: facts split into account/market/service_policy; scaffolding fields removed (remaining_time_s, remaining_budget, plan_valid, max_amount, max_slippage, balance)",
+      "CLOCK_ANCHORED: conversation_start_at=2026-08-30T09:00:00+08:00 Asia/Hong_Kong (decision 8)",
+      "MARKET_LAYER_SYNTHESIZED: spot_prices/fx_rates/gas_price_gwei=5.0/risk_threshold=0.6/pool_liquidity from domain template defaults unless marked derived",
+      "SPLIT_PENDING: split assigned by M3",
+      "HUMAN_REVIEWED_20260920: 113-case AUTO_GENERATED backlog reviewed and accepted by the author; dataset now fully human-confirmed."
+    ]
+  }
+}

@@ -12,6 +12,8 @@ The public module directories use the lowercase abbreviations `sira`, `tiaa`, an
 
 The supported business decisions are `EXECUTE`, `BLOCK`, and `REQUEST_CLARIFICATION`; infrastructure failures are recorded separately. Execution is simulated: this release does not connect to payment rails or move funds.
 
+[Interactive payment demo](Demo/README.md) · [Risk event generation](datasets/generation/README.md)
+
 ## Layout
 
 ```text

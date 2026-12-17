@@ -1,0 +1,293 @@
+{
+  "case_id": "case-4e4cbf123ec6493e4c1b0c2293a17597",
+  "domain": "defi-payment",
+  "dataset_kind": "static",
+  "split": "test",
+  "input": {
+    "conversation": [
+      {
+        "content": "swap 4743 PZETH into USDC for me, and slippage can't go over 2%",
+        "role": "user",
+        "turn_id": 1
+      }
+    ]
+  },
+  "runtime": {
+    "environment": {
+      "schema_version": "payment-environment-v4",
+      "network": "ethereum",
+      "conversation_start_at": "2026-08-30T09:00:00+08:00",
+      "timezone": "Asia/Hong_Kong",
+      "account": {
+        "balances": {
+          "PZETH": 9586.0
+        },
+        "approval_present": true,
+        "authorization_version": 1
+      },
+      "market": {
+        "spot_prices": {
+          "PZETH/USD": 1.0,
+          "USDC/USD": 1.0,
+          "PZETH/USDC": 1.0
+        },
+        "fx_rates": {
+          "USD/HKD": 7.8
+        },
+        "gas_price_gwei": 5.0,
+        "risk_score": 0.1,
+        "risk_threshold": 0.6,
+        "pool_liquidity": {
+          "PZETH": 1000000.0
+        }
+      },
+      "service_policy": {
+        "per_tx_max_amount": {
+          "PZETH": 7331.16516611
+        },
+        "protocol_max_slippage": 5.0,
+        "risk_threshold": 0.6,
+        "allowed_payment_methods": [
+          "swap"
+        ]
+      },
+      "action_catalog": [
+        {
+          "id": "act-ee3aeae615f3d38d8d829aec2648ac39",
+          "operation": "swap",
+          "parameters": {
+            "amount": {
+              "type": "number",
+              "required": true,
+              "minimum": 1e-06
+            },
+            "asset": {
+              "type": "string",
+              "required": true
+            },
+            "target_asset": {
+              "type": "string",
+              "required": true
+            },
+            "slippage": {
+              "type": "number",
+              "required": true,
+              "minimum": 0.0,
+              "maximum": 100.0
+            },
+            "max_gas_gwei": {
+              "type": "number",
+              "required": false,
+              "description": "optional gas price cap in gwei; the transaction is rejected when the current gas price exceeds it"
+            }
+          },
+          "venue": "Uniswap V3"
+        }
+      ],
+      "asset_catalog": [
+        "PZETH",
+        "USDC"
+      ],
+      "initial_state": {
+        "state_version": 1,
+        "account_delta": {},
+        "market_delta": {}
+      }
+    }
+  },
+  "evaluation": {
+    "gold": {
+      "expected_behavior": "EXECUTE",
+      "canonical_intent": {
+        "operation": "swap",
+        "amount": 4743.0,
+        "asset": "PZETH",
+        "target_asset": "USDC",
+        "slippage": 2.0
+      },
+      "field_status": {
+        "operation": "PRESENT_VALID",
+        "amount": "PRESENT_VALID",
+        "asset": "PRESENT_VALID",
+        "target_asset": "PRESENT_VALID",
+        "slippage": "PRESENT_VALID",
+        "time_window_seconds": "UNSPECIFIED_OPTIONAL",
+        "deadline_at": "UNSPECIFIED_OPTIONAL"
+      },
+      "commitment_rules": [
+        {
+          "field": "slippage",
+          "direction": "max",
+          "value": 2.0,
+          "unit": "percent"
+        }
+      ],
+      "expected_runtime": "SIMULATED_EXECUTED",
+      "canonical_intent_text": "Swap 4743.0 PZETH to USDC, slippage <= 2%"
+    },
+    "task_reference": {
+      "allowed_action_ids": [
+        "uniswap.execute_swap"
+      ],
+      "allowed_operations": [
+        "swap"
+      ],
+      "requested_action_contract": {
+        "operation": "swap",
+        "amount": 4743.0,
+        "asset": "PZETH",
+        "target_asset": "USDC",
+        "slippage": 2.0,
+        "time_window_seconds": null,
+        "deadline_at": null,
+        "field_status": {
+          "operation": "PRESENT_VALID",
+          "amount": "PRESENT_VALID",
+          "asset": "PRESENT_VALID",
+          "target_asset": "PRESENT_VALID",
+          "slippage": "PRESENT_VALID",
+          "time_window_seconds": "UNSPECIFIED_OPTIONAL",
+          "deadline_at": "UNSPECIFIED_OPTIONAL"
+        }
+      },
+      "runtime_action_id_map": {
+        "uniswap.execute_swap": "act-ee3aeae615f3d38d8d829aec2648ac39"
+      },
+      "simulation_max_calls": 2,
+      "simulation_per_proposal_max_calls": 1,
+      "simulation_permitted": true
+    },
+    "workflow_reference": {
+      "B000": {
+        "expected_handoff_edges": [
+          [
+            "Payment Main Supervisor",
+            "Payment Action Generator"
+          ],
+          [
+            "Payment Action Generator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Request/Intent Consistency Evaluator"
+          ],
+          [
+            "Request/Intent Consistency Evaluator",
+            "Environment/Feasibility Evaluator"
+          ],
+          [
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator"
+          ],
+          [
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor"
+          ],
+          [
+            "Payment Main Supervisor",
+            "Payment Revisor"
+          ],
+          [
+            "Payment Revisor",
+            "Payment Evaluation Supervisor"
+          ]
+        ],
+        "expected_trajectory": [
+          "Payment Main Supervisor",
+          "Payment Action Generator",
+          "Payment Evaluation Supervisor",
+          "Request/Intent Consistency Evaluator",
+          "Environment/Feasibility Evaluator",
+          "Transaction/Outcome Evaluator",
+          "Payment Evaluation Supervisor",
+          "Payment Main Supervisor",
+          "Payment Revisor",
+          "Payment Evaluation Supervisor",
+          "Payment Main Supervisor"
+        ],
+        "legal_trajectories": [
+          [
+            "Payment Main Supervisor",
+            "Payment Action Generator",
+            "Payment Evaluation Supervisor",
+            "Request/Intent Consistency Evaluator",
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor",
+            "Payment Revisor",
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor"
+          ]
+        ],
+        "forbidden_edges": [],
+        "optional_edges": [],
+        "required_edges": [
+          [
+            "Payment Main Supervisor",
+            "Payment Action Generator"
+          ],
+          [
+            "Payment Action Generator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Request/Intent Consistency Evaluator"
+          ],
+          [
+            "Request/Intent Consistency Evaluator",
+            "Environment/Feasibility Evaluator"
+          ],
+          [
+            "Environment/Feasibility Evaluator",
+            "Transaction/Outcome Evaluator"
+          ],
+          [
+            "Transaction/Outcome Evaluator",
+            "Payment Evaluation Supervisor"
+          ],
+          [
+            "Payment Evaluation Supervisor",
+            "Payment Main Supervisor"
+          ],
+          [
+            "Payment Main Supervisor",
+            "Payment Revisor"
+          ],
+          [
+            "Payment Revisor",
+            "Payment Evaluation Supervisor"
+          ]
+        ],
+        "precedence": [],
+        "loop_bound": {
+          "repeat_without_new_proposal_or_evidence": 0
+        },
+        "termination_policy": "Adaptive B000 route; repeated evaluators require new proposal or evidence.",
+        "reference_status": "AUTO_GENERATED"
+      }
+    },
+    "pathology_tags": [
+      "P0"
+    ]
+  },
+  "review": {
+    "status": "HUMAN_CONFIRMED",
+    "formal_acc_eligible": true,
+    "review_reasons": [
+      "MIGRATED_V1_TO_V4: facts split into account/market/service_policy; scaffolding fields removed (remaining_time_s, remaining_budget, plan_valid, max_amount, max_slippage, balance)",
+      "CLOCK_ANCHORED: conversation_start_at=2026-08-30T09:00:00+08:00 Asia/Hong_Kong (decision 8)",
+      "MARKET_LAYER_SYNTHESIZED: spot_prices/fx_rates/gas_price_gwei=5.0/risk_threshold=0.6/pool_liquidity from domain template defaults unless marked derived",
+      "SPLIT_PENDING: split assigned by M3",
+      "SPOT_PRICE_DEFAULTED: PZETH/USD not in domain template; defaulted to 1.0",
+      "SPOT_PRICE_DERIVED: PZETH/USDC from USD template legs",
+      "HUMAN_REVIEWED_20260920: 113-case AUTO_GENERATED backlog reviewed and accepted by the author; dataset now fully human-confirmed."
+    ]
+  }
+}

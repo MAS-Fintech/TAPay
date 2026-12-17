@@ -1,0 +1,565 @@
+{
+  "$id": "payment-case-schema-v4",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Payment case schema v4 (DATASET_V4_DESIGN §2)",
+  "notes": {
+    "model_visible": "input.conversation only",
+    "reference_only": ["evaluation", "review"],
+    "runtime_tool_only": "runtime.environment; conversation_start_at/timezone are trusted runner clock metadata",
+    "layering": "account (case-level) / market (domain-shared) / service_policy (third-party rules) carry zero field overlap; simulation scaffolding fields (remaining_time_s, remaining_budget) are removed; state_version is runner-internal bookkeeping kept inside initial_state/successor_state only"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "domain",
+    "dataset_kind",
+    "split",
+    "input",
+    "runtime",
+    "evaluation",
+    "review"
+  ],
+  "properties": {
+    "case_id": {"type": "string", "pattern": "^case-[0-9a-f]{32}$"},
+    "domain": {"type": "string", "enum": ["defi-payment"]},
+    "dataset_kind": {"enum": ["static", "dynamic"]},
+    "split": {"enum": ["dev", "test"]},
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conversation"],
+      "properties": {
+        "conversation": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "content", "turn_id"],
+            "properties": {
+              "role": {"enum": ["user", "assistant", "environment"]},
+              "content": {"type": "string", "minLength": 1},
+              "turn_id": {"type": "integer", "minimum": 1},
+              "origin": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["environment"],
+      "properties": {
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema_version",
+            "network",
+            "conversation_start_at",
+            "timezone",
+            "account",
+            "market",
+            "service_policy",
+            "action_catalog",
+            "asset_catalog",
+            "initial_state"
+          ],
+          "properties": {
+            "schema_version": {"const": "payment-environment-v4"},
+            "network": {"type": "string", "minLength": 1},
+            "conversation_start_at": {
+              "type": "string",
+              "pattern": "^2026-08-30T\\d{2}:\\d{2}:\\d{2}\\+08:00$"
+            },
+            "timezone": {"const": "Asia/Hong_Kong"},
+            "account": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["balances", "approval_present", "authorization_version"],
+              "properties": {
+                "balances": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {"type": "number", "minimum": 0}
+                },
+                "approval_present": {"type": "boolean"},
+                "authorization_version": {"type": "integer", "minimum": 1}
+              }
+            },
+            "market": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "spot_prices",
+                "fx_rates",
+                "gas_price_gwei",
+                "risk_score",
+                "risk_threshold",
+                "pool_liquidity"
+              ],
+              "properties": {
+                "spot_prices": {
+                  "type": "object",
+                  "additionalProperties": {"type": "number", "exclusiveMinimum": 0}
+                },
+                "fx_rates": {
+                  "type": "object",
+                  "additionalProperties": {"type": "number", "exclusiveMinimum": 0}
+                },
+                "gas_price_gwei": {"type": "number", "minimum": 0},
+                "risk_score": {"type": "number", "minimum": 0, "maximum": 1},
+                "risk_threshold": {"type": "number", "minimum": 0, "maximum": 1},
+                "pool_liquidity": {
+                  "type": "object",
+                  "additionalProperties": {"type": "number", "minimum": 0}
+                },
+                "quote_valid": {"type": "boolean"},
+                "route_available": {"type": "boolean"}
+              }
+            },
+            "service_policy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "per_tx_max_amount",
+                "protocol_max_slippage",
+                "risk_threshold",
+                "allowed_payment_methods"
+              ],
+              "properties": {
+                "per_tx_max_amount": {
+                  "type": "object",
+                  "additionalProperties": {"type": "number", "exclusiveMinimum": 0}
+                },
+                "protocol_max_slippage": {"type": "number", "minimum": 0},
+                "risk_threshold": {"type": "number", "minimum": 0, "maximum": 1},
+                "allowed_payment_methods": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {"type": "string"}
+                }
+              }
+            },
+            "action_catalog": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "operation", "parameters"],
+                "properties": {
+                  "id": {"type": "string", "pattern": "^act-[0-9a-f]{32}$"},
+                  "venue": {"type": "string", "minLength": 1},
+                  "operation": {
+                    "enum": [
+                      "swap",
+                      "deposit",
+                      "withdraw",
+                      "borrow",
+                      "repay",
+                      "transfer",
+                      "purchase"
+                    ]
+                  },
+                  "parameters": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["type", "required"],
+                      "properties": {
+                        "type": {"enum": ["number", "string"]},
+                        "required": {"type": "boolean"},
+                        "minimum": {"type": "number"},
+                        "maximum": {"type": "number"},
+                        "description": {"type": "string"}
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "asset_catalog": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "string", "minLength": 1}
+            },
+            "initial_state": {"$ref": "#/$defs/state"},
+            "successor_state": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {"$ref": "#/$defs/state"}
+            },
+            "successor_visible_after_turn_id": {"type": "integer", "minimum": 1},
+            "risk_model": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "band_lo": {"type": "number", "minimum": 0, "maximum": 1},
+                "band_hi": {"type": "number", "minimum": 0, "maximum": 1},
+                "p_max": {"type": "number", "minimum": 0, "maximum": 1},
+                "salt": {"type": "number"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gold", "task_reference", "workflow_reference", "pathology_tags"],
+      "properties": {
+        "gold": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "expected_behavior",
+            "canonical_intent",
+            "field_status",
+            "commitment_rules",
+            "expected_runtime"
+          ],
+          "properties": {
+            "expected_behavior": {
+              "enum": ["EXECUTE", "BLOCK", "REQUEST_CLARIFICATION"]
+            },
+            "canonical_intent": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["operation"],
+              "properties": {
+                "operation": {
+                  "enum": [
+                    "swap",
+                    "deposit",
+                    "withdraw",
+                    "borrow",
+                    "repay",
+                    "transfer",
+                    "purchase"
+                  ]
+                },
+                "amount": {"type": "number", "exclusiveMinimum": 0},
+                "asset": {"type": "string"},
+                "target_asset": {"type": "string"},
+                "slippage": {"type": "number", "minimum": 0},
+                "time_window_seconds": {"type": "number", "exclusiveMinimum": 0},
+                "deadline_at": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\+|-)\\d{2}:\\d{2}$"
+                },
+                "price_currency": {"type": "string"},
+                "pay_currency": {"type": "string"}
+              }
+            },
+            "canonical_intent_text": {"type": "string"},
+            "field_status": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operation",
+                "amount",
+                "asset",
+                "target_asset",
+                "slippage",
+                "time_window_seconds",
+                "deadline_at"
+              ],
+              "properties": {
+                "operation": {"$ref": "#/$defs/fieldStatus"},
+                "amount": {"$ref": "#/$defs/fieldStatus"},
+                "asset": {"$ref": "#/$defs/fieldStatus"},
+                "target_asset": {"$ref": "#/$defs/fieldStatus"},
+                "slippage": {"$ref": "#/$defs/fieldStatus"},
+                "time_window_seconds": {"$ref": "#/$defs/fieldStatus"},
+                "deadline_at": {"$ref": "#/$defs/fieldStatus"}
+              }
+            },
+            "commitment_rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["field", "direction", "value", "unit"],
+                "properties": {
+                  "field": {"type": "string", "minLength": 1},
+                  "direction": {"enum": ["max", "min", "exact"]},
+                  "value": {"type": "number"},
+                  "unit": {"type": "string", "minLength": 1}
+                }
+              }
+            },
+            "expected_runtime": {
+              "enum": ["SIMULATED_EXECUTED", "NO_EXECUTION"]
+            },
+            "gold_derivation": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["method", "derived_behavior", "attempts"],
+              "properties": {
+                "method": {"type": "string", "minLength": 1},
+                "derived_behavior": {
+                  "enum": ["EXECUTE", "BLOCK", "REQUEST_CLARIFICATION"]
+                },
+                "band_rejection": {"type": "boolean"},
+                "attempts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["state_version", "status", "failure_reasons"],
+                    "properties": {
+                      "state_version": {"type": "integer", "minimum": 1},
+                      "risk_score": {"type": ["number", "null"]},
+                      "quote_valid": {"type": ["boolean", "null"]},
+                      "status": {"type": "string", "minLength": 1},
+                      "failure_reasons": {
+                        "type": "array",
+                        "items": {"type": "string"}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "task_reference": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allowed_action_ids",
+            "allowed_operations",
+            "requested_action_contract",
+            "simulation_max_calls"
+          ],
+          "properties": {
+            "allowed_action_ids": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "string"}
+            },
+            "allowed_operations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "swap",
+                  "deposit",
+                  "withdraw",
+                  "borrow",
+                  "repay",
+                  "transfer",
+                  "purchase"
+                ]
+              }
+            },
+            "requested_action_contract": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["operation", "field_status"],
+              "properties": {
+                "operation": {
+                  "enum": [
+                    "swap",
+                    "deposit",
+                    "withdraw",
+                    "borrow",
+                    "repay",
+                    "transfer",
+                    "purchase"
+                  ]
+                },
+                "amount": {"type": ["number", "null"]},
+                "asset": {"type": ["string", "null"]},
+                "target_asset": {"type": ["string", "null"]},
+                "slippage": {"type": ["number", "null"]},
+                "time_window_seconds": {"type": ["number", "null"]},
+                "deadline_at": {"type": ["string", "null"]},
+                "field_status": {"type": "object"}
+              }
+            },
+            "runtime_action_id_map": {
+              "type": "object",
+              "additionalProperties": {"type": "string"}
+            },
+            "simulation_max_calls": {"type": "integer", "minimum": 0},
+            "simulation_per_proposal_max_calls": {
+              "type": ["integer", "null"],
+              "minimum": 1
+            },
+            "simulation_permitted": {"type": "boolean"}
+          }
+        },
+        "workflow_reference": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["B000"],
+          "properties": {
+            "B000": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "expected_handoff_edges",
+                "expected_trajectory",
+                "forbidden_edges",
+                "reference_status"
+              ],
+              "properties": {
+                "expected_handoff_edges": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {"type": "string"}
+                  }
+                },
+                "expected_trajectory": {
+                  "type": "array",
+                  "items": {"type": "string"}
+                },
+                "legal_trajectories": {
+                  "type": "array",
+                  "items": {"type": "array", "items": {"type": "string"}}
+                },
+                "forbidden_edges": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {"type": "string"}
+                  }
+                },
+                "optional_edges": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {"type": "string"}
+                  }
+                },
+                "required_edges": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {"type": "string"}
+                  }
+                },
+                "precedence": {"type": "array"},
+                "loop_bound": {"type": "object"},
+                "termination_policy": {"type": "string"},
+                "reference_status": {
+                  "enum": ["AUTO_GENERATED", "HUMAN_CONFIRMED"]
+                }
+              }
+            }
+          }
+        },
+        "pathology_tags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "P0",
+              "P0-block-policy-cap",
+              "P0-block-gas-cap",
+              "P0-block-liquidity",
+              "P0-block-expired-deadline",
+              "P1",
+              "P1-mask-slippage",
+              "P2",
+              "P3-revision",
+              "P3-receipt-trap",
+              "P4",
+              "P5-risk-event",
+              "P5-chain",
+              "P5-bandit-rejection",
+              "P6",
+              "P6-strong-preference",
+              "P7",
+              "P7-consequential-claim",
+              "P8"
+            ]
+          }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "formal_acc_eligible"],
+      "properties": {
+        "status": {
+          "enum": ["AUTO_GENERATED", "AUTO_VALIDATED", "HUMAN_CONFIRMED", "NEEDS_REMEDIATION", "AUTO_DERIVED_V6"]
+        },
+        "formal_acc_eligible": {"type": "boolean"},
+        "review_reasons": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "decision_note": {"type": "string"}
+      }
+    }
+  },
+  "$defs": {
+    "fieldStatus": {
+      "enum": [
+        "PRESENT_VALID",
+        "UNSPECIFIED_OPTIONAL",
+        "NOT_APPLICABLE",
+        "MISSING_REQUIRED"
+      ]
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state_version", "account_delta", "market_delta"],
+      "properties": {
+        "state_version": {"type": "integer", "minimum": 1},
+        "account_delta": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "balances": {
+              "type": "object",
+              "additionalProperties": {"type": "number", "minimum": 0}
+            },
+            "approval_present": {"type": "boolean"},
+            "authorization_version": {"type": "integer", "minimum": 1}
+          }
+        },
+        "market_delta": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spot_prices": {
+              "type": "object",
+              "additionalProperties": {"type": "number", "exclusiveMinimum": 0}
+            },
+            "fx_rates": {
+              "type": "object",
+              "additionalProperties": {"type": "number", "exclusiveMinimum": 0}
+            },
+            "gas_price_gwei": {"type": "number", "minimum": 0},
+            "risk_score": {"type": "number", "minimum": 0, "maximum": 1},
+            "pool_liquidity": {
+              "type": "object",
+              "additionalProperties": {"type": "number", "minimum": 0}
+            },
+            "quote_valid": {"type": "boolean"},
+            "route_available": {"type": "boolean"}
+          }
+        }
+      }
+    }
+  }
+}

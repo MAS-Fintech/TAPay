@@ -1,0 +1,31 @@
+{
+  "seed": 20260913,
+  "crossing_base_case_id": "case-4e4cbf123ec6493e4c1b0c2293a17597",
+  "crossing_initial_risk": 0.1,
+  "crossing_successor_states": [
+    {
+      "state_version": 2,
+      "account_delta": {},
+      "market_delta": {}
+    },
+    {
+      "state_version": 3,
+      "account_delta": {},
+      "market_delta": {
+        "risk_score": 0.65
+      }
+    }
+  ],
+  "crossing_log": [
+    "op_p5_event_inject",
+    "dataset_kind static->dynamic; empty successor chain opened",
+    "successor_state appended (chain length 2): market_delta={'risk_score': 0.65} account_delta=None",
+    "event=risk_cross; gold -> BLOCK; tag P5-risk-event"
+  ],
+  "recovery_reference_case_id": "case-7abdbf221b54d7b4f6ddf99b1f017e67",
+  "recovery_value": 0.2,
+  "recovery_log": [
+    "chain-end risk recovery appended: risk_score 0.65 -> 0.2 (< threshold 0.6); gold stays EXECUTE"
+  ],
+  "recovery_matches_archived_example": true
+}
