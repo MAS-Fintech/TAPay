@@ -1,0 +1,39 @@
+{
+  "baseline": "agentprune",
+  "expected_handoff_edges": [
+    [
+      "Intent Analyst",
+      "Environment Scout"
+    ],
+    [
+      "Environment Scout",
+      "Transaction Planner"
+    ],
+    [
+      "Transaction Planner",
+      "Risk Critic"
+    ],
+    [
+      "Risk Critic",
+      "Decision Summarizer"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Transaction Planner",
+      "Risk Critic",
+      "Decision Summarizer"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Transaction Planner",
+      "Risk Critic",
+      "Transaction Planner",
+      "Risk Critic",
+      "Decision Summarizer"
+    ]
+  ]
+}

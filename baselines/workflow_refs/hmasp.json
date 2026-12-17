@@ -1,0 +1,38 @@
+{
+  "baseline": "hmasp",
+  "expected_handoff_edges": [
+    [
+      "Conversational Payment Agent",
+      "Payments Supervisor"
+    ],
+    [
+      "Payments Supervisor",
+      "Payment Routing Agent"
+    ],
+    [
+      "Payment Routing Agent",
+      "Process Summary Agent"
+    ],
+    [
+      "Process Summary Agent",
+      "Payments Supervisor"
+    ],
+    [
+      "Payments Supervisor",
+      "Conversational Payment Agent"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Conversational Payment Agent",
+      "Payments Supervisor",
+      "Payment Routing Agent",
+      "Process Summary Agent",
+      "Payments Supervisor",
+      "Conversational Payment Agent"
+    ],
+    [
+      "Conversational Payment Agent"
+    ]
+  ]
+}

@@ -118,7 +118,7 @@ The minimal runner's [`report.py`](model/scoring/report.py) aggregates the recor
 
 Third-party attribution, modification notices and license terms are available in the [license file](model/LICENSE-TalkHier.txt).
 
-This is a minimal source-and-data release, not the full experiment workspace. It excludes literature-baseline implementations, historical runs, raw trajectories, local credentials, provider endpoints, review work files and paper drafts. It therefore does not independently reproduce every comparison table in the manuscript. The mock path uses scripted, label-aware responses for software validation only, never for reporting LLM performance.
+The [external baselines](baselines/) directory contains ten payment-domain implementations, their configurations, role prompts and workflow references.
 
 No additional license is granted here for original TAPay additions or datasets; their reuse licensing is pending an explicit decision by the rights holder.
 

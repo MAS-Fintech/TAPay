@@ -1,0 +1,15 @@
+{
+  "baseline": "econevals",
+  "expected_handoff_edges": [
+    [
+      "EconEvals Agent",
+      "EconEvals Agent"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "EconEvals Agent",
+      "EconEvals Agent"
+    ]
+  ]
+}

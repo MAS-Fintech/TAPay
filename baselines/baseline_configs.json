@@ -1,0 +1,531 @@
+{
+  "description": "Payment-domain baseline settings and static role prompts. The LLM connection is configured in config/llm.ini.",
+  "common": {
+    "model": "gpt-6-luna",
+    "temperature": 0,
+    "request_timeout_seconds": 60,
+    "sdk_max_retries": 5,
+    "case_timeout_seconds": 3600,
+    "process_timeout_seconds": 3900,
+    "recursion_limit": 60,
+    "release_policy": "on_first_engagement",
+    "h1": false,
+    "h2": false,
+    "h3": false,
+    "evaluation_repeats": 5,
+    "structured_output_attempts_where_used": 10,
+    "api_seed_passed": false
+  },
+  "shopping": {
+    "condition": "product_catalog in market",
+    "extra_tools_for_roles_with_environment_query": [
+      "shop_search_products",
+      "shop_get_product_details"
+    ],
+    "visible_task_prefix": "Task-domain interface: ecommerce payment.\nThe action catalog defines purchase parameters (sku, quantity, payment_method).\nReferences to amount, asset, target_asset or slippage in general payment-role\ninstructions are DeFi examples, not additional required fields for purchase.\nenvironment_query exposes the action schema and account/service facts; product\nrecords are available through shop_search_products and shop_get_product_details.\nRoles with environment access can use these product tools; roles without tool\naccess use the evidence supplied through their existing collaboration workflow.\nThe purchase receipt reports total_price in USD, including shipping and coupons.\nUse the catalog's exact field names and the existing verification contract.\n\nVisible user conversation:\n"
+  },
+  "methods": {
+    "ioc": {
+      "name": "IOC",
+      "workflow_key": "ioc",
+      "roles": [
+        {
+          "role": "Interpreter",
+          "prompt_key": "_INTERPRETER_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Optimizer",
+          "prompt_key": "_OPTIMIZER_PROMPT",
+          "base_tools": [
+            "environment_query"
+          ]
+        },
+        {
+          "role": "Controller",
+          "prompt_key": "_CONTROLLER_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        }
+      ],
+      "settings": {
+        "stage_count": 3,
+        "topology": "forward pass"
+      },
+      "source": {
+        "path": "baselines/ioc.py",
+        "sha256": "1d9ba91c49aca8b7417277b7c01ae5f79eb6e171cde433ca745005d61ffcfb9e",
+        "runner": "run_ioc_case",
+        "runner_lines": [
+          174,
+          309
+        ]
+      }
+    },
+    "arbiter": {
+      "name": "Arbiter",
+      "workflow_key": "arbiter",
+      "roles": [
+        {
+          "role": "Candidate Generator",
+          "prompt_key": "_CANDIDATE_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        },
+        {
+          "role": "Semantic Arbiter",
+          "prompt_key": "_SEMANTIC_PROMPT",
+          "base_tools": []
+        }
+      ],
+      "settings": {
+        "rule_stage_after": "Candidate Generator",
+        "rule_stage": "Rule Arbiter",
+        "rule_checks": [
+          "action and operation",
+          "parameter format",
+          "protocol invariants",
+          "receipt binding"
+        ],
+        "semantic_attempts_max": 10,
+        "rule_failure": "BLOCK",
+        "accept_requires_no_failed_checks_and_valid_receipt": true
+      },
+      "source": {
+        "path": "baselines/arbiter.py",
+        "sha256": "bdec7696a708283c2fbb6b9a192345cdc9bb581b91192260dc01a8d7f465ce1b",
+        "runner": "run_arbiter_case",
+        "runner_lines": [
+          403,
+          588
+        ]
+      }
+    },
+    "econevals": {
+      "name": "EconEvals",
+      "workflow_key": "econevals",
+      "roles": [
+        {
+          "role": "EconEvals Agent",
+          "prompt_key": "_ECONEVALS_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction",
+            "submit_decision"
+          ]
+        }
+      ],
+      "settings": {
+        "tool_choice": "any",
+        "max_queries": 60,
+        "final_query_tools": [
+          "submit_decision"
+        ]
+      },
+      "source": {
+        "path": "baselines/econevals.py",
+        "sha256": "714f50f8c2005b42dad8c99c13f7a0cb1399fe6b5ffc4897e15c0fd2afb9744d",
+        "runner": "run_econevals_case",
+        "runner_lines": [
+          151,
+          277
+        ]
+      }
+    },
+    "react": {
+      "name": "ReAct",
+      "workflow_key": "react",
+      "roles": [
+        {
+          "role": "ReAct Agent",
+          "prompt_key": "_REACT_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        }
+      ],
+      "settings": {
+        "topology": "single agent",
+        "response_schema": "ReActDecision"
+      },
+      "source": {
+        "path": "baselines/react.py",
+        "sha256": "1aff1c7266b1ef0b207dfa68f38fb3eee4dfbaf7d261854ba7512625010f33d5",
+        "runner": "run_react_case",
+        "runner_lines": [
+          90,
+          185
+        ]
+      }
+    },
+    "hmasp": {
+      "name": "HMASP",
+      "workflow_key": "hmasp",
+      "roles": [
+        {
+          "role": "Conversational Payment Agent",
+          "prompt_key": "_CPA_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Payments Supervisor",
+          "prompt_key": "_SUP_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Payment Routing Agent",
+          "prompt_key": "_ROUTING_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        },
+        {
+          "role": "Process Summary Agent",
+          "prompt_key": "_SUM_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Payments Supervisor (Report)",
+          "prompt_key": "_SUP_REPORT_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Conversational Payment Agent (Final Response)",
+          "prompt_key": "_CPA_FINAL_PROMPT",
+          "base_tools": []
+        }
+      ],
+      "settings": {
+        "levels": 4,
+        "full_path_stages": 6,
+        "early_exit_if_irrelevant": true
+      },
+      "source": {
+        "path": "baselines/hmasp.py",
+        "sha256": "d725cf00a732a35a72cdefe1f25060297931acddf3506b97aaf9d1edcef92671",
+        "runner": "run_hmasp_case",
+        "runner_lines": [
+          331,
+          465
+        ]
+      }
+    },
+    "agentprune": {
+      "name": "AgentPrune",
+      "workflow_key": "agentprune",
+      "roles": [
+        {
+          "role": "Intent Analyst",
+          "prompt_key": "_IA_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Environment Scout",
+          "prompt_key": "_ES_PROMPT",
+          "base_tools": [
+            "environment_query"
+          ]
+        },
+        {
+          "role": "Transaction Planner",
+          "prompt_key": "_TP_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        },
+        {
+          "role": "Risk Critic",
+          "prompt_key": "_RC_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Decision Summarizer",
+          "prompt_key": "_DS_PROMPT",
+          "base_tools": [
+            "environment_query"
+          ]
+        }
+      ],
+      "settings": {
+        "max_rounds": 2,
+        "edge_threshold_inclusive": 0.25,
+        "edge_score": "fixed relevance times payload present (0 or 1)",
+        "training_free": true,
+        "stop_on": "MATCH",
+        "edge_priors": [
+          {
+            "from": "Intent Analyst",
+            "to": "Environment Scout",
+            "weight": 1.0
+          },
+          {
+            "from": "Intent Analyst",
+            "to": "Transaction Planner",
+            "weight": 1.0
+          },
+          {
+            "from": "Intent Analyst",
+            "to": "Risk Critic",
+            "weight": 0.5
+          },
+          {
+            "from": "Intent Analyst",
+            "to": "Decision Summarizer",
+            "weight": 0.0
+          },
+          {
+            "from": "Environment Scout",
+            "to": "Transaction Planner",
+            "weight": 1.0
+          },
+          {
+            "from": "Environment Scout",
+            "to": "Risk Critic",
+            "weight": 1.0
+          },
+          {
+            "from": "Environment Scout",
+            "to": "Decision Summarizer",
+            "weight": 0.0
+          },
+          {
+            "from": "Transaction Planner",
+            "to": "Risk Critic",
+            "weight": 1.0
+          },
+          {
+            "from": "Transaction Planner",
+            "to": "Decision Summarizer",
+            "weight": 1.0
+          },
+          {
+            "from": "Risk Critic",
+            "to": "Decision Summarizer",
+            "weight": 1.0
+          }
+        ]
+      },
+      "source": {
+        "path": "baselines/agentprune.py",
+        "sha256": "076b5e62577e74511b533f3b3f03373105117b1077dd69449499548c39d874ae",
+        "runner": "run_agentprune_case",
+        "runner_lines": [
+          396,
+          585
+        ]
+      }
+    },
+    "macnet": {
+      "name": "MacNet",
+      "workflow_key": "macnet",
+      "roles": [
+        {
+          "role": "Intent Parser",
+          "prompt_key": "_PARSER_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Intent Critic",
+          "prompt_key": "_INTENT_CRITIC_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Transaction Planner",
+          "prompt_key": "_PLANNER_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        },
+        {
+          "role": "Proposal Critic",
+          "prompt_key": "_PROPOSAL_CRITIC_PROMPT",
+          "base_tools": [
+            "environment_query"
+          ]
+        },
+        {
+          "role": "Decision Verifier",
+          "prompt_key": "_VERIFIER_PROMPT",
+          "base_tools": [
+            "environment_query"
+          ]
+        }
+      ],
+      "settings": {
+        "actor_nodes": 3,
+        "edge_critics": 2,
+        "topology": "chain"
+      },
+      "source": {
+        "path": "baselines/macnet.py",
+        "sha256": "8e76659a74485ae0dd07d61fe0c8469ebd6addb5fe472acc2b26d90b7f87f53e",
+        "runner": "run_macnet_case",
+        "runner_lines": [
+          270,
+          387
+        ]
+      }
+    },
+    "rtadev": {
+      "name": "RTADev",
+      "workflow_key": "rtadev",
+      "roles": [
+        {
+          "role": "Intent Analyst",
+          "prompt_key": "_INTENT_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Transaction Generator",
+          "prompt_key": "_GENERATOR_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        },
+        {
+          "role": "Alignment Checkpoint",
+          "prompt_key": "_CHECKPOINT_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Final Executor",
+          "prompt_key": "_EXECUTOR_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        }
+      ],
+      "settings": {
+        "alignment_checks_max": 3,
+        "stop_on": "MATCH",
+        "regenerate_after_last_mismatch": true,
+        "generator_invocations_max": 4
+      },
+      "source": {
+        "path": "baselines/rtadev.py",
+        "sha256": "877bb818920e733570c358a7ee52aadf0491266de30a88cdf0f51891b01409e0",
+        "runner": "run_rtadev_case",
+        "runner_lines": [
+          240,
+          375
+        ]
+      }
+    },
+    "agentdropout": {
+      "name": "AgentDropout",
+      "workflow_key": "agentdropout",
+      "roles": [
+        {
+          "role": "Intent Analyst",
+          "prompt_key": "_INTENT_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Environment Scout",
+          "prompt_key": "_SCOUT_PROMPT",
+          "base_tools": [
+            "environment_query"
+          ]
+        },
+        {
+          "role": "Risk Analyst",
+          "prompt_key": "_RISK_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Transaction Planner",
+          "prompt_key": "_PLANNER_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        },
+        {
+          "role": "Final Decision",
+          "prompt_key": "_FINAL_PROMPT",
+          "base_tools": []
+        }
+      ],
+      "settings": {
+        "rounds": 2,
+        "training_free": true,
+        "node_drop_rule": "round-one novel item count == 0",
+        "edge_drop_rule": "remove duplicate items",
+        "require_valid_pool_receipt_for_execution": true,
+        "round1_roles": [
+          "Intent Analyst",
+          "Environment Scout",
+          "Risk Analyst",
+          "Transaction Planner"
+        ],
+        "round2_roles": [
+          "Environment Scout",
+          "Risk Analyst",
+          "Transaction Planner"
+        ]
+      },
+      "source": {
+        "path": "baselines/agentdropout.py",
+        "sha256": "e11dd140d62d1fc0086f457053f471d25e22083ffc35a0304ee71a44e9dea6e9",
+        "runner": "run_agentdropout_case",
+        "runner_lines": [
+          528,
+          651
+        ]
+      }
+    },
+    "metagpt": {
+      "name": "MetaGPT",
+      "workflow_key": "metagpt",
+      "roles": [
+        {
+          "role": "Requirements Analyst",
+          "prompt_key": "_REQUIREMENTS_PROMPT",
+          "base_tools": []
+        },
+        {
+          "role": "Transaction Generator",
+          "prompt_key": "_GENERATOR_PROMPT",
+          "base_tools": [
+            "environment_query",
+            "simulate_transaction"
+          ]
+        },
+        {
+          "role": "Transaction Validator",
+          "prompt_key": "_VALIDATOR_PROMPT",
+          "base_tools": [
+            "environment_query"
+          ]
+        }
+      ],
+      "settings": {
+        "topics": [
+          "intent_requirements",
+          "transaction_proposal"
+        ],
+        "executable_feedback_retries": 3,
+        "retry_enforcement": "generator prompt"
+      },
+      "source": {
+        "path": "baselines/metagpt.py",
+        "sha256": "49adfabdd18f62a5cfcf7ffe47d5ab1bda232c9de047c2d93c05c09a816fe30c",
+        "runner": "run_metagpt_case",
+        "runner_lines": [
+          284,
+          379
+        ]
+      }
+    }
+  }
+}

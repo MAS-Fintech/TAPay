@@ -1,0 +1,27 @@
+{
+  "baseline": "arbiter",
+  "expected_handoff_edges": [
+    [
+      "Candidate Generator",
+      "Rule Arbiter"
+    ],
+    [
+      "Rule Arbiter",
+      "Semantic Arbiter"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Candidate Generator",
+      "Rule Arbiter",
+      "Semantic Arbiter"
+    ],
+    [
+      "Candidate Generator",
+      "Rule Arbiter"
+    ],
+    [
+      "Candidate Generator"
+    ]
+  ]
+}

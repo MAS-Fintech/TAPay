@@ -1,0 +1,30 @@
+{
+  "baseline": "macnet",
+  "expected_handoff_edges": [
+    [
+      "Intent Parser",
+      "Intent Critic"
+    ],
+    [
+      "Intent Critic",
+      "Transaction Planner"
+    ],
+    [
+      "Transaction Planner",
+      "Proposal Critic"
+    ],
+    [
+      "Proposal Critic",
+      "Decision Verifier"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Intent Parser",
+      "Intent Critic",
+      "Transaction Planner",
+      "Proposal Critic",
+      "Decision Verifier"
+    ]
+  ]
+}

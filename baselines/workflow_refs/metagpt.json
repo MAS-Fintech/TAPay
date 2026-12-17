@@ -1,0 +1,20 @@
+{
+  "baseline": "metagpt",
+  "expected_handoff_edges": [
+    [
+      "Requirements Analyst",
+      "Transaction Generator"
+    ],
+    [
+      "Transaction Generator",
+      "Transaction Validator"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Requirements Analyst",
+      "Transaction Generator",
+      "Transaction Validator"
+    ]
+  ]
+}

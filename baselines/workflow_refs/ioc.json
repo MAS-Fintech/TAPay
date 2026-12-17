@@ -1,0 +1,20 @@
+{
+  "baseline": "ioc",
+  "expected_handoff_edges": [
+    [
+      "Interpreter",
+      "Optimizer"
+    ],
+    [
+      "Optimizer",
+      "Controller"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Interpreter",
+      "Optimizer",
+      "Controller"
+    ]
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "baseline": "agentdropout",
+  "expected_handoff_edges": [
+    [
+      "Intent Analyst",
+      "Environment Scout"
+    ],
+    [
+      "Environment Scout",
+      "Risk Analyst"
+    ],
+    [
+      "Risk Analyst",
+      "Transaction Planner"
+    ],
+    [
+      "Transaction Planner",
+      "Environment Scout"
+    ],
+    [
+      "Transaction Planner",
+      "Final Decision"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Final Decision"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Environment Scout",
+      "Risk Analyst",
+      "Final Decision"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Environment Scout",
+      "Transaction Planner",
+      "Final Decision"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Environment Scout",
+      "Final Decision"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Final Decision"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Risk Analyst",
+      "Final Decision"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Transaction Planner",
+      "Final Decision"
+    ],
+    [
+      "Intent Analyst",
+      "Environment Scout",
+      "Risk Analyst",
+      "Transaction Planner",
+      "Final Decision"
+    ]
+  ]
+}

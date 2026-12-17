@@ -1,0 +1,15 @@
+{
+  "baseline": "react",
+  "expected_handoff_edges": [
+    [
+      "ReAct Agent",
+      "ReAct Agent"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "ReAct Agent",
+      "ReAct Agent"
+    ]
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "baseline": "rtadev",
+  "expected_handoff_edges": [
+    [
+      "Intent Analyst",
+      "Transaction Generator"
+    ],
+    [
+      "Transaction Generator",
+      "Alignment Checkpoint"
+    ],
+    [
+      "Alignment Checkpoint",
+      "Final Executor"
+    ]
+  ],
+  "legal_trajectories": [
+    [
+      "Intent Analyst",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Final Executor"
+    ],
+    [
+      "Intent Analyst",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Final Executor"
+    ],
+    [
+      "Intent Analyst",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Final Executor"
+    ],
+    [
+      "Intent Analyst",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Transaction Generator",
+      "Alignment Checkpoint",
+      "Transaction Generator",
+      "Final Executor"
+    ]
+  ]
+}
